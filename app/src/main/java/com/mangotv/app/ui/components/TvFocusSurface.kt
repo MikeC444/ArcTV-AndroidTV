@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mangotv.app.data.audio.LocalUiSoundPlayer
 import com.mangotv.app.ui.theme.FocusBorder
@@ -134,6 +135,7 @@ fun TvFocusSurface(
     // fixed size while the focused card scaled up around it.
     alwaysShowBorder: Boolean = false,
     borderColor: Color = FocusBorder,
+    borderWidth: Dp = 2.dp,
     // Defaults to the same shared timing as scale/elevation. A caller with
     // several adjacent focusable siblings whose borders fade independently
     // (e.g. the top nav bar) can override this to something near-instant --
@@ -252,7 +254,8 @@ fun TvFocusSurface(
     } else {
         boxModifier.background(backgroundColor)
     }
-    boxModifier = boxModifier.border(BorderStroke(2.dp, borderColor.copy(alpha = borderAlpha)), shape)
+    // (0.dp would draw a hairline, not nothing)
+    if (borderWidth > 0.dp) boxModifier = boxModifier.border(BorderStroke(borderWidth, borderColor.copy(alpha = borderAlpha)), shape)
 
     // Shared by both the touch path (combinedClickable's own onClick below)
     // and the key path (this composable's own onPreviewKeyEvent handler,

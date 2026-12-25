@@ -7,6 +7,7 @@ import com.mangotv.app.MangoTvApplication
 import com.mangotv.app.data.model.HomeSection
 import com.mangotv.app.data.provider.CatalogProvider
 import com.mangotv.app.data.provider.HomeRowPreferences
+import com.mangotv.app.data.trailer.TrailerPreferences
 import com.mangotv.app.data.provider.ProviderRegistry
 import com.mangotv.app.data.provider.inUserOrder
 import com.mangotv.app.data.provider.reorderWithin
@@ -55,6 +56,15 @@ sealed interface HomeRowsUiState {
 class HomeRowsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val homeRowPreferences = (application as MangoTvApplication).container.homeRowPreferencesRepository
+
+    private val trailerRepository = (application as MangoTvApplication).container.trailerPreferencesRepository
+
+    /** Whether a focused poster on Home plays its trailer, and with sound or without. Null until read from disk. */
+    val trailerPreferences: StateFlow<TrailerPreferences?> = trailerRepository.preferences
+
+    fun setTrailerAutoplay(on: Boolean) { viewModelScope.launch { trailerRepository.setAutoplay(on) } }
+
+    fun setTrailerSound(on: Boolean) { viewModelScope.launch { trailerRepository.setSound(on) } }
 
     val preferences: StateFlow<HomeRowPreferences> = homeRowPreferences.preferences
 

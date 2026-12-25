@@ -1,0 +1,625 @@
+package com.mangotv.app.ui.home
+
+import android.widget.FrameLayout
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+import com.mangotv.app.R
+import com.mangotv.app.data.model.Content
+import com.mangotv.app.data.model.HomeSection
+import com.mangotv.app.data.model.RowStyle
+import com.mangotv.app.data.trailer.TrailerPlayer
+import com.mangotv.app.ui.components.LocalCardActionsMenu
+import com.mangotv.app.ui.components.StreamingTile
+import com.mangotv.app.ui.components.TvFocusSurface
+import com.mangotv.app.ui.components.rememberOpaqueImageRequest
+import com.mangotv.app.ui.theme.EdgeSafeBringIntoView
+import com.mangotv.app.ui.theme.MangoDimens
+import com.mangotv.app.ui.theme.MangoMotion
+import com.mangotv.app.ui.theme.MangoSurface
+import com.mangotv.app.ui.theme.ProgressFill
+import com.mangotv.app.ui.theme.ProgressTrack
+import com.mangotv.app.ui.theme.TextPrimary
+import com.mangotv.app.ui.theme.WatchedGreen
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the remote rests on a poster before it opens, so running along a row does not set every poster off. */
+private const val OPEN_MS = 170L
+private const val PANEL_MS = 300
+private const val GLIDE_MS = 340
+
+/** How long a poster stays open before its trailer is fetched. Making the player is work a Fire TV Stick feels, so it waits for someone who really stopped here. */
+private const val TRAILER_MS = 800L
+
+/** Most trailers are wider than 16:9 and carry black bars: the player is this much bigger than the panel, which pushes them out of sight. */
+private const val TRAILER_ZOOM = 1.34f
+
+private val PanelGap = 14.dp
+private val PanelShape = RoundedCornerShape(10.dp)
+private val PanelInfoHeight = 90.dp
+private const val POSTERS_ACROSS = 5.6f
+private const val TILES_ACROSS = 6.4f
+private val PanelEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val ChipColor = Color(0xDB08080A)
+private val PanelTextShadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 2f), 8f)
+
+/** The sizes of everything on Home, worked out once from the size of the screen. */
+data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
+    val inner = (rowWidth - MangoDimens.ScreenPaddingHorizontal * 2).coerceAtLeast(1.dp)
+    val panelWidth = ((inner - PanelGap * (POSTERS_ACROSS - 1f)) / POSTERS_ACROSS).coerceAtLeast(1.dp)
+    val panelHeight = panelWidth * 1.5f
+    val openWidth = minOf(inner, panelHeight * 16f / 9f)
+    val tileWidth = ((inner - PanelGap * TILES_ACROSS.toInt()) / TILES_ACROSS).coerceAtLeast(1.dp)
+    val tileHeight = tileWidth * 0.58f
+
+    /** The featured card: as tall as leaves the streaming tiles showing at the bottom of the screen, logos and all. */
+    val cardHeight = (screenHeight - MangoDimens.NavBarHeight - CardGap - tileHeight * 0.94f).coerceAtLeast(200.dp)
+
+    /** Whether a row of [count] posters fits on the screen even with one of them open: it then stays still. */
+    fun fits(count: Int): Boolean = (panelWidth + PanelGap) * (count - 1) + openWidth <= inner
+
+    companion object {
+        /** Between the featured card and the tiles. */
+        val CardGap = 16.dp
+    }
+}
+
+/** The one trailer player of Home and what it may do; null players (previews, tests) and a switched-off setting mean pictures only. */
+class HomeTrailers(val player: TrailerPlayer?, val autoplay: Boolean, val sound: Boolean, val find: suspend (Content) -> String?)
+
+/**
+ * Glides item [index] to the start of the list (just inside its padding) and keeps it on course while other items change size on the way: a poster that is closing,
+ * or a row whose description is folding away. (animateScrollToItem works its distance out once, at the start, and would end up beside it.)
+ */
+suspend fun LazyListState.glideToStart(index: Int, millis: Int = GLIDE_MS) {
+    fun at() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+    if (at() == null) {
+        scrollToItem(index)
+        withFrameNanos { }
+    }
+    val from = (at() ?: return).toFloat()
+    scroll {
+        val start = withFrameNanos { it }
+        var settled = 0
+        while (settled < 4) {
+            val t = ((withFrameNanos { it } - start) / 1_000_000f / millis).coerceIn(0f, 1f)
+            val now = at() ?: break
+            val off = now - from * (1f - PanelEasing.transform(t))
+            if (abs(off) >= 0.5f) scrollBy(off)
+            if (t >= 1f) settled++
+        }
+    }
+}
+
+/** Moving into a row with the remote's up or down lands on the item the remote was on last, not on whichever is nearest on the screen. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.enterAt(index: Int, requester: FocusRequester, listState: LazyListState): Modifier = focusProperties {
+    enter = { direction ->
+        val vertical = direction == FocusDirection.Up || direction == FocusDirection.Down
+        if (vertical && listState.layoutInfo.visibleItemsInfo.any { it.index == index }) requester else FocusRequester.Default
+    }
+}.focusGroup()
+
+/** UP on the first row goes back to the featured card. Both halves of the key press are taken, so Compose's own focus move never runs as well. */
+private fun Modifier.upLeaves(onUp: (() -> Unit)?): Modifier = if (onUp == null) this else onPreviewKeyEvent { event ->
+    if (event.key != Key.DirectionUp) return@onPreviewKeyEvent false
+    if (event.type == KeyEventType.KeyDown) onUp()
+    true
+}
+
+/** The streaming services under the featured card: a strip of tiles, about six and a half across, with no heading and no captions (the logos say it). */
+@Composable
+fun HomeTilesRow(
+    section: HomeSection,
+    sizes: HomeSizes,
+    onItemClick: (Content) -> Unit,
+    modifier: Modifier = Modifier,
+    onNavigateUpPastRow: (() -> Unit)? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
+    targetFocusRequester: FocusRequester? = null,
+    targetItemIndex: Int = 0,
+    onItemFocusChanged: (Int) -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
+) {
+    var last by rememberSaveable { mutableIntStateOf(0) }
+    val lastRequester = remember { FocusRequester() }
+    EdgeSafeBringIntoView {
+        LazyRow(
+            state = listState,
+            modifier = modifier
+                .onFocusChanged { onFocusChanged(it.hasFocus) }
+                .upLeaves(onNavigateUpPastRow)
+                .enterAt(last, lastRequester, listState),
+            contentPadding = PaddingValues(horizontal = MangoDimens.ScreenPaddingHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(PanelGap)
+        ) {
+            itemsIndexed(section.items, key = { _, tile -> tile.id }) { index, tile ->
+                StreamingTile(
+                    content = tile,
+                    onClick = { onItemClick(tile) },
+                    width = sizes.tileWidth,
+                    height = sizes.tileHeight,
+                    modifier = Modifier
+                        .then(if (index == last) Modifier.focusRequester(lastRequester) else Modifier)
+                        .then(if (index == targetItemIndex && targetFocusRequester != null) Modifier.focusRequester(targetFocusRequester) else Modifier),
+                    onFocusChanged = { has ->
+                        if (has) {
+                            last = index
+                            onItemFocusChanged(index)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A row of Home: tall posters with nothing under them. The one the remote rests on opens in place into its wide picture (the ones after it move along) with the
+ * title's logo on it, and a line of facts and the description appear under the row. Left open, it plays the title's trailer (see [PanelTrailer]).
+ *
+ * The poster with the remote is always the first one at the left, unless the whole row fits on the screen: the row then stays where it is.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomePanelRow(
+    section: HomeSection,
+    sizes: HomeSizes,
+    trailers: HomeTrailers,
+    onItemClick: (Content) -> Unit,
+    modifier: Modifier = Modifier,
+    onNavigateUpPastRow: (() -> Unit)? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
+    targetFocusRequester: FocusRequester? = null,
+    targetItemIndex: Int = 0,
+    onItemFocusChanged: (Int) -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
+) {
+    val continueWatching = section.style == RowStyle.CONTINUE_WATCHING
+    val fits = sizes.fits(section.items.size)
+    var last by rememberSaveable { mutableIntStateOf(0) }
+    val lastRequester = remember { FocusRequester() }
+    // the poster with the remote on it, and the one that is open: the same one a moment later. By id, so a row that changes underneath never opens another title
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    var openId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(focusedId) {
+        val id = focusedId
+        if (openId != id) openId = null
+        if (id == null) return@LaunchedEffect
+        delay(OPEN_MS)
+        openId = id
+    }
+    LaunchedEffect(focusedId, fits) {
+        val index = section.items.indexOfFirst { it.id == focusedId }
+        if (index >= 0 && !fits) listState.glideToStart(index)
+    }
+
+    val openIndex = section.items.indexOfFirst { it.id == openId }
+    val openContent = section.items.getOrNull(openIndex)
+    val details = openContent?.let { key(it.id) { rememberPanelDetails(it, enabled = true).value } }
+
+    Column(modifier = modifier.onFocusChanged { onFocusChanged(it.hasFocus) }) {
+        Text(
+            text = section.title,
+            color = TextPrimary,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, end = MangoDimens.ScreenPaddingHorizontal, bottom = 10.dp)
+        )
+        // The row is moved by glideToStart alone
+        CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
+            LazyRow(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(sizes.panelHeight)
+                    .upLeaves(onNavigateUpPastRow)
+                    .enterAt(last.coerceAtMost(section.items.lastIndex), lastRequester, listState),
+                // room after the last poster, so that it too can stand at the left, before it is open as well
+                contentPadding = PaddingValues(
+                    start = MangoDimens.ScreenPaddingHorizontal,
+                    end = if (fits) MangoDimens.ScreenPaddingHorizontal else sizes.rowWidth - MangoDimens.ScreenPaddingHorizontal - sizes.panelWidth
+                ),
+                horizontalArrangement = Arrangement.spacedBy(PanelGap)
+            ) {
+                itemsIndexed(section.items, key = { _, content -> content.id }) { index, content ->
+                    HomePanel(
+                        content = content,
+                        continueWatching = continueWatching,
+                        open = content.id == openId,
+                        details = if (content.id == openId) details else null,
+                        sizes = sizes,
+                        trailers = trailers,
+                        onClick = { onItemClick(content) },
+                        modifier = Modifier
+                            .then(if (index == last) Modifier.focusRequester(lastRequester) else Modifier)
+                            .then(if (index == targetItemIndex && targetFocusRequester != null) Modifier.focusRequester(targetFocusRequester) else Modifier),
+                        onFocusChanged = { has ->
+                            if (has) {
+                                last = index
+                                focusedId = content.id
+                                onItemFocusChanged(index)
+                            } else if (focusedId == content.id) {
+                                focusedId = null
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        PanelInfo(
+            content = openContent,
+            details = details,
+            start = MangoDimens.ScreenPaddingHorizontal + if (fits && openIndex > 0) (sizes.panelWidth + PanelGap) * openIndex else 0.dp,
+            width = sizes.openWidth
+        )
+    }
+}
+
+/** The facts and the description of the open poster, under the row. The rows below move down to make room for it, and back up when nothing is open. */
+@Composable
+private fun PanelInfo(content: Content?, details: PanelDetails?, start: Dp, width: Dp) {
+    val room = animateFloatAsState(if (content != null) 1f else 0f, tween(PANEL_MS, easing = PanelEasing), label = "panelInfoRoom")
+    // what was there stays until it has folded away
+    var shown by remember { mutableStateOf<Triple<Content, PanelDetails?, Dp>?>(null) }
+    if (content != null && (shown?.first != content || shown?.second != details || shown?.third != start)) shown = Triple(content, details, start)
+    val present by remember { derivedStateOf { room.value > 0f } }
+    val (title, facts, x) = shown?.takeIf { present || content != null } ?: return
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val full = PanelInfoHeight.roundToPx()
+                val child = measurable.measure(constraints.copy(minHeight = full, maxHeight = full))
+                layout(child.width, (full * room.value).roundToInt()) { child.place(0, 0) }
+            }
+            .graphicsLayer { alpha = room.value * room.value }
+    ) {
+        Column(Modifier.offset(x = x).width(width).padding(top = 9.dp)) {
+            Text(
+                text = panelFacts(title, facts).joinToString("  •  "),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = title.description.ifBlank { facts?.description.orEmpty() },
+                color = TextPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+    }
+}
+
+private val IMDB_ID = Regex("^tt\\d+$")
+
+private fun metahub(kind: String, id: String): String? = if (IMDB_ID.matches(id)) "https://images.metahub.space/$kind/medium/$id/img" else null
+
+/** The first of [sources] that loads, or [fallback] when none does. */
+@Composable
+private fun BoxScope.FirstPicture(sources: List<String?>, description: String?, modifier: Modifier, contentScale: ContentScale, alignment: Alignment, opaque: Boolean, fallback: @Composable BoxScope.() -> Unit = {}) {
+    val urls = remember(sources) { sources.filterNot { it.isNullOrBlank() }.distinct() }
+    var failed by remember(urls) { mutableIntStateOf(0) }
+    val url = urls.getOrNull(failed)
+    if (url == null) {
+        fallback()
+        return
+    }
+    AsyncImage(
+        model = if (opaque) rememberOpaqueImageRequest(url) else url,
+        contentDescription = description,
+        contentScale = contentScale,
+        alignment = alignment,
+        onError = { failed++ },
+        modifier = modifier
+    )
+}
+
+/** One poster of a [HomePanelRow]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomePanel(
+    content: Content,
+    continueWatching: Boolean,
+    open: Boolean,
+    details: PanelDetails?,
+    sizes: HomeSizes,
+    trailers: HomeTrailers,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onFocusChanged: (Boolean) -> Unit
+) {
+    val menu = LocalCardActionsMenu.current
+    // read while laying out and drawing only, so opening never recomposes the poster on every frame
+    val openness = animateFloatAsState(if (open) 1f else 0f, tween(PANEL_MS, easing = PanelEasing), label = "panelOpen")
+    val wide by remember { derivedStateOf { openness.value > 0f } }
+    val progress = content.watchProgress.takeIf { continueWatching }
+
+    TvFocusSurface(
+        onClick = onClick,
+        onLongClick = { menu.open(content) },
+        onLongClickKeyReleased = { requester -> menu.armFocus(requester) },
+        modifier = modifier.layout { measurable, _ ->
+            val rest = sizes.panelWidth.toPx()
+            val width = (rest + (sizes.openWidth.toPx() - rest) * openness.value).roundToInt()
+            val child = measurable.measure(Constraints.fixed(width, sizes.panelHeight.roundToPx()))
+            layout(child.width, child.height) { child.place(0, 0) }
+        },
+        shape = PanelShape,
+        focusedScale = 1f,
+        focusedElevation = 0f,
+        borderColor = Color.White,
+        borderWidth = 3.dp,
+        backgroundColor = MangoSurface,
+        onFocusChanged = onFocusChanged,
+        bringIntoViewOnFocus = false
+    ) {
+        // Both pictures keep their own size, in the middle, so nothing is stretched or decoded again while the frame opens around them
+        FirstPicture(
+            sources = listOf(content.posterUrl, metahub("poster", content.id), content.backdropUrl),
+            description = content.title,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center,
+            opaque = true,
+            modifier = Modifier.align(Alignment.Center).requiredSize(sizes.panelWidth, sizes.panelHeight)
+        ) {
+            Text(
+                text = content.title,
+                color = TextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(12.dp)
+            )
+        }
+        if (wide || open) {
+            Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = (openness.value * 1.6f).coerceAtMost(1f) }) {
+                var playing by remember { mutableStateOf(false) }
+                if (open) PanelTrailer(content, details, sizes, trailers, onPlaying = { playing = it }) else playing = false
+                // The trailer is under the picture, which fades away once it really plays (and is back the moment it ends)
+                val picture = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "panelPicture")
+                FirstPicture(
+                    sources = listOf(content.backdropUrl.takeIf { it != content.posterUrl }, metahub("background", content.id), details?.backdropUrl, content.posterUrl),
+                    description = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    opaque = true,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture.value }
+                )
+            }
+            WidePanelText(content, details, continueWatching, sizes, Modifier.fillMaxSize().graphicsLayer { alpha = openness.value * openness.value })
+        }
+
+        if (content.watched) {
+            Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(20.dp).background(WatchedGreen, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(13.dp))
+            }
+        }
+        if (!open) {
+            episodeLabel(progress)?.let { label ->
+                Text(
+                    text = label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = if (content.watched) 33.dp else 7.dp, top = 7.dp)
+                        .background(ChipColor, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            // a faint light rim, so a dark poster has an edge on the dark page
+            Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), PanelShape))
+        }
+        if (progress != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                    .height(4.dp)
+                    .background(ProgressTrack, CircleShape)
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(ProgressFill, CircleShape))
+            }
+        }
+    }
+}
+
+/** What lies on an open panel's picture: the title's logo at the bottom left, the Arc mark at the top right and a chip at the bottom right. */
+@Composable
+private fun WidePanelText(content: Content, details: PanelDetails?, continueWatching: Boolean, sizes: HomeSizes, modifier: Modifier) {
+    val bottom = if (continueWatching) 24.dp else 14.dp
+    Box(
+        modifier.drawBehind {
+            drawRect(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent), center = Offset(0f, size.height), radius = size.width * 0.72f))
+            drawRect(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.5f)))
+        }
+    ) {
+        Image(painterResource(R.drawable.arc_mark), contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(22.dp))
+        FirstPicture(
+            sources = listOf(content.logoUrl, metahub("logo", content.id), details?.logoUrl),
+            description = null,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.BottomStart,
+            opaque = false,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = bottom)
+                .size(width = sizes.openWidth * 0.40f, height = sizes.panelHeight * 0.32f)
+        ) {
+            Text(
+                text = content.title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, shadow = PanelTextShadow),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = bottom).widthIn(max = sizes.openWidth * 0.46f)
+            )
+        }
+        panelNote(content, details, continueWatching)?.let { note ->
+            HomeChip(note, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottom).widthIn(max = sizes.openWidth * 0.48f))
+        }
+    }
+}
+
+/** A dark label with white writing, on the featured card and on an open poster. */
+@Composable
+fun HomeChip(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = Color.White,
+        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 15.sp),
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.background(ChipColor, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+/**
+ * The open panel's trailer: starts a moment after the panel opened and stops with it. The addon's own trailers come first and the account's look-up (the Trailer
+ * button's) when it lists none or none of them plays. When nothing plays at all, [onPlaying] is never called and the picture simply stays.
+ */
+@Composable
+private fun BoxScope.PanelTrailer(content: Content, details: PanelDetails?, sizes: HomeSizes, trailers: HomeTrailers, onPlaying: (Boolean) -> Unit) {
+    val player = trailers.player ?: return
+    if (!trailers.autoplay) return
+    var holder by remember { mutableStateOf<FrameLayout?>(null) }
+    var lingered by remember { mutableStateOf(false) }
+    val known by rememberUpdatedState(details)
+    val tell by rememberUpdatedState(onPlaying)
+    LaunchedEffect(Unit) {
+        delay(TRAILER_MS)
+        lingered = true
+    }
+    if (!lingered) return
+    AndroidView(
+        factory = { context ->
+            FrameLayout(context).apply {
+                isFocusable = false
+                descendantFocusability = FrameLayout.FOCUS_BLOCK_DESCENDANTS
+                holder = this
+            }
+        },
+        modifier = Modifier.align(Alignment.Center).requiredSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM)
+    )
+    LaunchedEffect(holder, trailers.sound) {
+        val box = holder ?: return@LaunchedEffect
+        // Plays until the trailer is over, true, or until it is known that none of them plays, false
+        suspend fun plays(ids: List<String>): Boolean = suspendCancellableCoroutine { over ->
+            var played = false
+            val trying = player.play(box, ids, trailers.sound) { event ->
+                if (event == TrailerPlayer.Event.PLAYING) played = true
+                tell(event == TrailerPlayer.Event.PLAYING)
+                if (event != TrailerPlayer.Event.PLAYING && over.isActive) over.resume(played)
+            }
+            if (!trying) over.resume(false)
+        }
+        try {
+            val listed = content.trailerIds.ifEmpty {
+                withTimeoutOrNull(8_000) { snapshotFlow { known }.filterNotNull().first().trailerIds }.orEmpty()
+            }
+            if (listed.isNotEmpty() && plays(listed)) return@LaunchedEffect
+            val looked = trailers.find(content) ?: return@LaunchedEffect
+            if (looked !in listed.take(3)) plays(listOf(looked))
+        } finally {
+            tell(false)
+            player.stop()
+        }
+    }
+}

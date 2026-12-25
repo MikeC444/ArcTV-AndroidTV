@@ -89,7 +89,9 @@ data class Content(
     // that row's items; null everywhere else.
     val recommendReason: String? = null,
     // True on a card in the "Picked for you" row: its long-press menu then offers "Remove from Picked for you".
-    val pickedForYou: Boolean = false
+    val pickedForYou: Boolean = false,
+    // YouTube ids of the title's trailers, as its addon lists them (Home plays one in the focused poster). Empty when the addon lists none.
+    val trailerIds: List<String> = emptyList()
 )
 
 enum class RowStyle {

@@ -21,6 +21,10 @@ import android.widget.Toast
  * ends that whole class of problem: no extraction, no codec guessing, no
  * embed validation, and the user gets their own player, signed in, with
  * their own settings.
+ *
+ * This is for the Trailer button. The trailer that plays by itself inside a
+ * focused poster on Home is [TrailerPlayer], which is YouTube's embedded
+ * player again, this time in a page that does pass that validation.
  */
 object TrailerLauncher {
 

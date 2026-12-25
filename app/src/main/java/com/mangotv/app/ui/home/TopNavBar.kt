@@ -1,30 +1,43 @@
 package com.mangotv.app.ui.home
 
 import com.mangotv.app.data.provider.ProviderRegistry
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +54,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,26 +64,18 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mangotv.app.navigation.PROFILES_NAV_LABEL
 import com.mangotv.app.ui.components.ArcLogo
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.profiles.ProfileAvatarTile
-import com.mangotv.app.ui.theme.ArcBlue
-import com.mangotv.app.ui.theme.ArcCyan
-import com.mangotv.app.ui.theme.ArcViolet
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoMotion
-import com.mangotv.app.ui.theme.TextPrimary
 import com.mangotv.app.ui.theme.TextSecondary
 
-// The frosted pill the links sit in, the profile chip beside it, and the wash behind the page you are on (same colours as the web app's top bar).
-private val NavPillColor = Color(0x94141417)
-private val NavPillBorder = Color(0x17FFFFFF)
-private val NavSelectedWash = Color(0x24FFFFFF)
-private val NavFocusWash = Color(0x17FFFFFF)
+private val NavRestPill = Color.White
+private val NavPillSpec = tween<Float>(durationMillis = 420, easing = CubicBezierEasing(0.3f, 0.9f, 0.25f, 1f))
+private const val SEARCH_NAV_LABEL = "Search"
 
 val MangoNavItems = listOf("Home", "Movies", "TV Shows", "Search", "My List", "Settings")
 
@@ -89,7 +92,6 @@ fun navItemsWithAnime(items: List<String>, hasAnime: Boolean): List<String> {
 /** The nav items for someone without an account: the same tabs in the same places, with Settings replaced by Sign In. */
 fun navItemsForGuest(items: List<String>): List<String> = items.map { if (it == "Settings") "Sign In" else it }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TopNavBar(
     transparentBackground: Boolean,
@@ -132,10 +134,9 @@ fun TopNavBar(
     val providers by ProviderRegistry.providers.collectAsStateWithLifecycle()
     val navItems = navItemsWithAnime(baseItems, ProviderRegistry.hasAnime(providers))
 
-    // Over the Home / Detail picture there is no dark band behind the bar any more (only the pill and the profile chip have their own
-    // frosted background); on every other screen it is the page colour, which only matters when content scrolls up under it.
+    // Over the Home / Detail picture there is no dark band behind the bar any more ; on every other screen it is the page colour, which only matters when content scrolls up under it.
     val scrimAlpha by animateFloatAsState(
-        targetValue = if (transparentBackground) 0f else 0.96f,
+        targetValue = if (transparentBackground) 0f else 1f,
         animationSpec = tween(300),
         label = "navBarScrimAlpha"
     )
@@ -181,21 +182,11 @@ fun TopNavBar(
                 }
             }
             .background(
-                // Was a straight top-to-bottom fade (scrimAlpha -> fully
-                // transparent) spanning this Row's own bounds -- since the
-                // logo/nav items sit vertically CENTERED in it, the text
-                // was drawn where that gradient had already faded to
-                // roughly half of scrimAlpha, well short of the peak value
-                // increased above. Holding full strength through 70% of
-                // the bar's height puts the text comfortably inside the
-                // solid portion, and only the last 30% (below the text)
-                // tapers off -- reading as a soft shadow trailing into the
-                // content underneath rather than a wash that's already
-                // thin by the time it reaches anything worth reading.
+                // Solid behind the links and down to where the row above ends, then a short fade into the page
                 Brush.verticalGradient(
                     colorStops = arrayOf(
                         0f to MangoBackground.copy(alpha = scrimAlpha),
-                        0.7f to MangoBackground.copy(alpha = scrimAlpha),
+                        0.84f to MangoBackground.copy(alpha = scrimAlpha),
                         1f to Color.Transparent
                     )
                 )
@@ -208,135 +199,162 @@ fun TopNavBar(
             .padding(
                 start = MangoDimens.ScreenPaddingHorizontal,
                 end = MangoDimens.ScreenPaddingHorizontal,
-                top = 8.dp,
-                bottom = 20.dp
+                top = 14.dp,
+                bottom = 18.dp
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Logo at the left, the link pill in the middle of the screen and the profile chip at the right (the two side boxes share the spare
-        // width equally, which is what keeps the pill centred, as on the web app). The logo is not focusable, so it never has an outline.
+        // The same on every page: who is watching at the left, the links in the middle of the screen (search first, as an icon) and the logo at the right.
+        // The two side boxes share the spare width equally, which is what keeps the links centred. The logo is not focusable.
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            ArcLogo()
-        }
-        // LazyRow rather than a plain Row: with enough nav items the fully laid-out width can exceed a real TV screen's, and a plain Row just
-        // clips the last item(s) instead of scrolling to them. It only scrolls once the items no longer fit; otherwise it is drawn at its
-        // natural size. The fast bring-into-view spec is the one every other horizontally-scrolling row uses, so a held D-pad doesn't stutter.
-        CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.FastBringIntoViewSpec) {
-            LazyRow(
-                modifier = Modifier
-                    .widthIn(max = 760.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(NavPillColor)
-                    .border(1.dp, NavPillBorder, RoundedCornerShape(50)),
-                // The pill's own padding. Nothing in it scales on focus any more, so the focus ring is drawn inside each item and is never cut off.
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                itemsIndexed(navItems) { index, label ->
-                    val isSelected = if (selectedLabel != null) label == selectedLabel else index == selectedIndex
-                    NavItem(
-                        label = label,
-                        selected = isSelected,
-                        onClick = { onItemClick(label) },
-                        focusRequester = if (isSelected) selectedItemFocusRequester else null,
-                        focusDown = contentFocusRequester
-                    )
-                }
-            }
-        }
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (activeProfile != null) {
                 ProfileNavButton(avatar = activeProfile.avatar, name = activeProfile.name, onClick = { onItemClick(PROFILES_NAV_LABEL) }, focusDown = contentFocusRequester)
             }
         }
+        NavLinks(
+            labels = navBarOrder(navItems),
+            selected = selectedLabel ?: MangoNavItems.getOrNull(selectedIndex),
+            selectedItemFocusRequester = selectedItemFocusRequester,
+            focusDown = contentFocusRequester,
+            onItemClick = onItemClick
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            ArcLogo(fontSize = 22.sp)
+        }
     }
 }
 
-/** The active profile's picture at the top right of the bar: pressing it opens "Who's watching?" (same place and behaviour as the web app). */
+/** The order the links are drawn in: search first, as an icon, then the rest as they are. */
+fun navBarOrder(items: List<String>): List<String> = items.filter { it == SEARCH_NAV_LABEL } + items.filter { it != SEARCH_NAV_LABEL }
+
+/** The label the white pill was on last, whichever page's bar that was: every page draws a bar of its own, and the pill carries on from there. */
+private var lastPillLabel: String? = null
+
+/**
+ * The links, with one pill that glides between them. While the remote is on the links the pill is white and goes where the remote goes, and the name it lies
+ * on is black exactly where the white covers it; while the remote is in the page below, it rests on the page you are on as a quiet grey.
+ */
 @Composable
-private fun ProfileNavButton(avatar: String, name: String, onClick: () -> Unit, focusDown: FocusRequester?) {
-    TvFocusSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        backgroundColor = NavPillColor,
-        borderColor = TextPrimary,
-        focusedScale = 1f,
-        focusedElevation = 0f,
-        borderAnimationSpec = snap(),
-        focusDown = focusDown
+private fun NavLinks(
+    labels: List<String>,
+    selected: String?,
+    selectedItemFocusRequester: FocusRequester?,
+    focusDown: FocusRequester?,
+    onItemClick: (String) -> Unit
+) {
+    var focused by remember { mutableStateOf<String?>(null) }
+    // Where each link is in the row (left and right edge), known once it is laid out
+    val places = remember(labels) { mutableStateMapOf<String, Pair<Float, Float>>() }
+    val left = remember { Animatable(Float.NaN) }
+    val right = remember { Animatable(Float.NaN) }
+    val target = (focused ?: selected)?.takeIf { it in labels }
+    val place = target?.let { places[it] }
+    LaunchedEffect(target, place) {
+        if (place == null) return@LaunchedEffect
+        if (left.value.isNaN()) {
+            val from = lastPillLabel?.let { places[it] } ?: place
+            left.snapTo(from.first)
+            right.snapTo(from.second)
+        }
+        lastPillLabel = target
+        launch { left.animateTo(place.first, NavPillSpec) }
+        right.animateTo(place.second, NavPillSpec)
+    }
+    val white by animateFloatAsState(if (focused != null) 1f else 0f, tween(180), label = "navPillWhite")
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.drawWithContent {
+            // the page you are on keeps a quiet mark of its own while the pill is away from it
+            selected?.let { places[it] }?.let { (l, r) ->
+                drawRoundRect(NavRestPill.copy(alpha = 0.14f * white), Offset(l, 0f), Size(r - l, size.height), CornerRadius(size.height / 2f))
+            }
+            if (left.value.isNaN()) {
+                drawContent()
+                return@drawWithContent
+            }
+            val pill = Rect(left.value, 0f, right.value, size.height)
+            val corner = CornerRadius(size.height / 2f)
+            drawRoundRect(lerp(NavRestPill.copy(alpha = 0.26f), Color.White, white), pill.topLeft, pill.size, corner)
+            if (white < 0.02f) {
+                drawContent()
+                return@drawWithContent
+            }
+            // white names outside the pill, and the same names in black inside it
+            val path = Path().apply { addRoundRect(RoundRect(pill, corner)) }
+            clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
+            clipPath(path) {
+                val ink = Paint().apply { colorFilter = ColorFilter.tint(lerp(Color.White, Color.Black, white)) }
+                drawContext.canvas.saveLayer(pill, ink)
+                this@drawWithContent.drawContent()
+                drawContext.canvas.restore()
+            }
+        }
     ) {
-        Row(
-            modifier = Modifier.padding(start = 3.dp, top = 3.dp, bottom = 3.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Small, like the labels beside it: the bar is not the place for a big picture.
-            ProfileAvatarTile(avatar = avatar, size = 28.dp, cornerRadius = 14.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = name,
-                color = TextPrimary,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 120.dp)
+        labels.forEach { label ->
+            NavItem(
+                label = label,
+                onClick = { onItemClick(label) },
+                modifier = Modifier.onPlaced { at ->
+                    val x = at.positionInParent().x
+                    val edges = x to x + at.size.width
+                    if (places[label] != edges) places[label] = edges
+                },
+                onFocusChanged = { has -> if (has) focused = label else if (focused == label) focused = null },
+                focusRequester = if (label == selected) selectedItemFocusRequester else null,
+                focusDown = focusDown
             )
         }
     }
 }
 
+/** One link. It has no outline of its own: the white pill behind it is what shows where the remote is. */
 @Composable
-private fun NavItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester? = null,
-    focusDown: FocusRequester? = null
-) {
-    var focused by remember { mutableStateOf(false) }
+private fun NavItem(label: String, onClick: () -> Unit, modifier: Modifier, onFocusChanged: (Boolean) -> Unit, focusRequester: FocusRequester?, focusDown: FocusRequester?) {
     TvFocusSurface(
         onClick = onClick,
+        modifier = modifier.height(34.dp),
         shape = RoundedCornerShape(50),
-        // The page you are on is a filled pill with a small brand-gradient underline; a focused link gets a lighter wash and the white ring.
-        backgroundColor = if (selected) NavSelectedWash else if (focused) NavFocusWash else Color.Transparent,
-        // White rather than TvFocusSurface's default accent border -- scoped to just the nav bar via this explicit override, not a global
-        // FocusBorder change, so every other focusable element in the app keeps its usual focus color. The ring is the remote's focus cue.
-        borderColor = TextPrimary,
-        // No zoom: the link used to grow 8% on focus and the row clips anything outside it, which cut the ring off. With no zoom the ring
-        // always fits inside the pill. No shadow either (it read as a faint dark ring inside the white border).
+        borderWidth = 0.dp,
         focusedScale = 1f,
         focusedElevation = 0f,
-        // Adjacent nav items are separate TvFocusSurfaces, each fading its own border independently -- snapping it instant gives a clean,
-        // immediate handoff instead of the outgoing fade-out and incoming fade-in overlapping.
-        borderAnimationSpec = snap(),
-        onFocusChanged = { focused = it },
+        onFocusChanged = onFocusChanged,
         bringIntoViewOnFocus = false,
         focusRequester = focusRequester,
         focusDown = focusDown
     ) {
-        val underline = Brush.horizontalGradient(listOf(ArcCyan, ArcBlue, ArcViolet))
-        Text(
-            text = label,
-            color = if (focused || selected) TextPrimary else TextSecondary,
-            // Keyed on selected only, not focused: Bold glyphs measure wider than Medium ones, so keying on focus reflowed every item after
-            // the focused one on every D-pad step, reading as the whole bar twitching. Color and the ring are enough to show focus.
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .drawBehind {
-                    if (selected) {
-                        val barHeight = 2.dp.toPx()
-                        drawRoundRect(
-                            brush = underline,
-                            topLeft = Offset(size.width * 0.28f, size.height - barHeight - 4.dp.toPx()),
-                            size = Size(size.width * 0.44f, barHeight),
-                            cornerRadius = CornerRadius(barHeight / 2f)
-                        )
-                    }
-                }
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-        )
+        if (label == SEARCH_NAV_LABEL) {
+            Icon(Icons.Filled.Search, contentDescription = label, tint = Color.White, modifier = Modifier.align(Alignment.Center).padding(horizontal = 13.dp).size(20.dp))
+        } else {
+            Text(
+                text = label,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 15.dp)
+            )
+        }
+    }
+}
+
+/** Who is watching, at the left of the bar: pressing it opens "Who's watching?". */
+@Composable
+private fun ProfileNavButton(avatar: String, name: String, onClick: () -> Unit, focusDown: FocusRequester?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TvFocusSurface(
+            onClick = onClick,
+            modifier = Modifier.semantics { contentDescription = "$name, switch profile" },
+            shape = RoundedCornerShape(8.dp),
+            borderColor = Color.White,
+            borderWidth = 2.5.dp,
+            focusedElevation = 0f,
+            borderAnimationSpec = snap(),
+            focusDown = focusDown
+        ) {
+            ProfileAvatarTile(avatar = avatar, size = 34.dp, cornerRadius = 8.dp)
+        }
+        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = TextSecondary, modifier = Modifier.padding(start = 3.dp).size(20.dp))
     }
 }
 

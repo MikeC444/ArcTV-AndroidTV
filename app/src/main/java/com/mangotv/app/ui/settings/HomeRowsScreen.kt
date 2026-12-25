@@ -88,6 +88,7 @@ fun ColumnScope.HomeRowsSettingsContent(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val services by viewModel.services.collectAsStateWithLifecycle()
+    val trailerPreferences by viewModel.trailerPreferences.collectAsStateWithLifecycle()
 
     // The page being shown ("hub", "streaming" or "addon:<id>") and the card the person opened last, so Back lands on it again
     var page by rememberSaveable { mutableStateOf(HUB) }
@@ -201,6 +202,32 @@ fun ColumnScope.HomeRowsSettingsContent(
                         focusLeft = sidebarFocusRequester
                     )
                 }
+                trailerPreferences?.let { trailers ->
+                    item(key = "trailers_heading") {
+                        Text(text = "Trailers", color = TextPrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+                    }
+                    item(key = "trailers_autoplay") {
+                        SwitchCard(
+                            title = "Autoplay trailers",
+                            subtitle = "Stay on a poster on Home and its trailer starts",
+                            checked = trailers.autoplay,
+                            onToggle = { viewModel.setTrailerAutoplay(!trailers.autoplay) },
+                            focusRequester = if (cards.isEmpty()) contentFocusRequester else null,
+                            focusUp = if (cards.isEmpty()) navFocusRequester else null,
+                            focusLeft = sidebarFocusRequester
+                        )
+                    }
+                    item(key = "trailers_sound") {
+                        SwitchCard(
+                            title = "Trailer sound",
+                            subtitle = if (trailers.sound) "Trailers start with sound" else "Trailers play silently",
+                            checked = trailers.sound,
+                            onToggle = { viewModel.setTrailerSound(!trailers.sound) },
+                            dimmed = !trailers.autoplay,
+                            focusLeft = sidebarFocusRequester
+                        )
+                    }
+                }
                 if (cards.isNotEmpty()) {
                     item(key = "footer") { HorizontalDivider(color = TextTertiary.copy(alpha = 0.2f)) }
                     item(key = "footer_text") {
@@ -253,6 +280,39 @@ private fun HubCardRow(
                 )
             }
             Icon(imageVector = Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary)
+        }
+    }
+}
+
+/** One setting on the hub page that is simply on or off: OK anywhere on it switches it. */
+@Composable
+private fun SwitchCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    dimmed: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    focusUp: FocusRequester? = null,
+    focusLeft: FocusRequester? = null
+) {
+    TvFocusSurface(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
+        focusedScale = 1.02f,
+        backgroundColor = MangoSurface,
+        borderColor = TextPrimary,
+        focusRequester = focusRequester,
+        focusUp = focusUp,
+        focusLeft = focusLeft
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, color = if (dimmed) TextTertiary else TextPrimary, style = MaterialTheme.typography.titleSmall)
+                Text(text = subtitle, color = if (dimmed) TextTertiary else TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            RowSwitch(checked = checked)
         }
     }
 }

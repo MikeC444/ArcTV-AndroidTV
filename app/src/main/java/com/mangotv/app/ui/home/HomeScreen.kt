@@ -1,13 +1,24 @@
 package com.mangotv.app.ui.home
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mangotv.app.MangoTvApplication
+import com.mangotv.app.data.trailer.TrailerPlayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,14 +31,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
-import kotlin.math.exp
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import com.mangotv.app.data.model.RowStyle
 import com.mangotv.app.ui.components.limitVerticalKeyRepeat
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,7 +59,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.navigation.MangoRoutes
 import com.mangotv.app.navigation.routeForNavLabel
-import com.mangotv.app.ui.components.ContentRow
 import com.mangotv.app.ui.components.FullScreenErrorState
 import com.mangotv.app.ui.components.HomeEmptyState
 import com.mangotv.app.ui.components.HomeLoadingSkeleton
@@ -87,13 +92,14 @@ fun HomeScreen(
             is HomeUiState.Empty -> HomeEmptyScreen(onNavigate = onNavigate)
             is HomeUiState.Success -> {
                 val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
+                val trailers = rememberHomeTrailers(viewModel::findTrailer)
                 HomeContent(
                     state = state,
                     onNavigate = onNavigate,
                     onResume = onResume,
                     savedIds = savedIds,
                     onToggleMyList = viewModel::toggleMyList,
-                    findTrailer = viewModel::findTrailer
+                    trailers = trailers
                 )
             }
         }
@@ -129,15 +135,43 @@ private fun HomeEmptyScreen(onNavigate: (String) -> Unit) {
     }
 }
 
+/** Home's trailer player and settings. The player goes when Home does, and when the app goes to the background; nothing plays unless Home is the screen in front. */
+@Composable
+private fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrailers {
+    val context = LocalContext.current
+    val repository = remember { (context.applicationContext as MangoTvApplication).container.trailerPreferencesRepository }
+    val preferences by repository.preferences.collectAsStateWithLifecycle()
+    val player = remember { TrailerPlayer(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var inFront by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) inFront = true
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                inFront = false
+                player.release()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    val autoplay = inFront && preferences?.autoplay == true
+    val sound = preferences?.sound == true
+    return remember(autoplay, sound) { HomeTrailers(player, autoplay, sound, find) }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeContent(
+fun HomeContent(
     state: HomeUiState.Success,
     onNavigate: (String) -> Unit,
     onResume: (Content) -> Unit,
     savedIds: Set<String>,
     onToggleMyList: (Content) -> Unit,
-    findTrailer: suspend (Content) -> String?,
+    trailers: HomeTrailers,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -283,33 +317,11 @@ private fun HomeContent(
             }
     }
 
-    // Explicitly centers whichever row just gained focus, replacing an
-    // earlier attempt that relied on Compose's automatic focus-triggered
-    // bring-into-view (a custom BringIntoViewSpec recomputed every
-    // animation frame) -- that mechanism stuttered no matter how its
-    // animation curve was tuned, even on a single isolated press, so the
-    // fix is to stop routing through it entirely rather than keep tuning
-    // it. LaunchedEffect's own "cancel the previous coroutine when the
-    // key changes" behavior still coalesces rapid repeats, same as the
-    // watchdog above -- what's different is that the mechanism being
-    // restarted is now a single ordinary animateScrollBy, not that
-    // per-frame recompute loop.
+    // Brings the row that just gained focus to the top, right under the bar, with the next one showing below it. Done here and not by Compose's own
+    // bring-into-view, which stuttered however it was tuned. A new row cancels the move to the one before it, so a held key never piles moves up.
     LaunchedEffect(focusedRowIndex, heroRegionFocused) {
         val rowIndex = focusedRowIndex ?: return@LaunchedEffect
-        if (heroRegionFocused) return@LaunchedEffect
-        val lazyIndex = rowIndex + 1 // offset for the "hero" item at index 0
-        val info = listState.layoutInfo.visibleItemsInfo.find { it.index == lazyIndex }
-        if (info != null) {
-            val viewportHeight = listState.layoutInfo.viewportSize.height
-            val itemCenter = info.offset + info.size / 2f
-            val delta = itemCenter - viewportHeight / 2f
-            listState.animateScrollBy(delta)
-        } else {
-            // Not yet visible at all (a big jump) -- get it roughly on
-            // screen first; the settled position won't be perfectly
-            // centered but is correct and visible, which matters more.
-            listState.animateScrollToItem(lazyIndex)
-        }
+        if (!heroRegionFocused) listState.glideToStart(rowIndex + 1) // offset for the "hero" item at index 0
     }
 
     fun navigateToContent(target: Content) {
@@ -318,14 +330,15 @@ private fun HomeContent(
         onNavigate(MangoRoutes.detail(providerId, target.type, target.id))
     }
 
-    // The soft colour wash behind the hero (as on the web app): the colour of the title on show's artwork, glowing from the hero's lower edge onto the first
-    // rows and fading between titles; none while the picture has no colour to take.
+    // The soft colour wash behind the hero (as on the web app): the colour of the title on show's artwork, glowing down from the top of the page behind the bar and the featured
+    // card, and fading between titles; none while the picture has no colour to take.
     var washTarget by remember { mutableStateOf<Color?>(null) }
     var lastWash by remember { mutableStateOf(Color.Transparent) }
     LaunchedEffect(washTarget) { washTarget?.let { lastWash = it } }
     val heroWashColor by animateColorAsState(lastWash, animationSpec = tween(900), label = "heroWashColor")
-    val washAlpha by animateFloatAsState(if (washTarget != null) 0.3f else 0f, animationSpec = tween(900), label = "heroWashAlpha")
-    val screenHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val washAlpha by animateFloatAsState(if (washTarget != null) 0.34f else 0f, animationSpec = tween(900), label = "heroWashAlpha")
+    // At the very top there is nothing behind the bar but that light; once rows pass under it, the bar gets the page's own dark behind it
+    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 8 } }
 
     // A streaming-service tile opens that service's page
     fun openStreamingService(tile: Content) {
@@ -333,8 +346,11 @@ private fun HomeContent(
     }
 
     Box(modifier = modifier.fillMaxSize().limitVerticalKeyRepeat()) {
+        // Only the page itself is in here: what a BoxWithConstraints holds is composed a step later than the rest, and the bar has to be there for the first focus
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sizes = remember(maxWidth, maxHeight) { HomeSizes(rowWidth = maxWidth, screenHeight = maxHeight) }
         // The outer list is scrolled exclusively by the explicit
-        // centering LaunchedEffect above now -- disabling Compose's own
+        // LaunchedEffect above now -- disabling Compose's own
         // automatic bring-into-view here stops it from also reacting to a
         // card's scale-on-focus rect shifting slightly during purely
         // horizontal moves within a row (see DisabledBringIntoViewSpec's
@@ -342,17 +358,21 @@ private fun HomeContent(
         CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
             LazyColumn(
                 state = listState,
+                contentPadding = PaddingValues(top = MangoDimens.NavBarHeight),
                 modifier = Modifier
                     .nestedScroll(heroScrollLock)
                     .fillMaxSize()
             ) {
                 item(key = "hero") {
-                    // The hero is drawn first and the rows after it, so a light cast from the hero's lower edge lies behind the rows' pictures and text
-                    Box(modifier = Modifier.drawWithContent {
-                        drawContent()
-                        drawHeroWash(heroWashColor, washAlpha, screenHeightPx)
-                    }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind { drawTopWash(heroWashColor, washAlpha) }
+                            .padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap)
+                    ) {
                     HeroSection(
+                        width = sizes.inner,
+                        height = sizes.cardHeight,
                         onBackdropColor = { washTarget = it },
                         items = state.heroItems,
                         playFocusRequester = playFocusRequester,
@@ -364,7 +384,7 @@ private fun HomeContent(
                         savedIds = savedIds,
                         onAddToList = onToggleMyList,
                         onMoreInfo = ::navigateToContent,
-                        findTrailer = findTrailer,
+                        findTrailer = trailers.find,
                         navUpFocusRequester = homeNavFocusRequester,
                         onNavigateUpPastHero = {
                             // Imperative, not focusProperties-driven: pressing UP
@@ -390,66 +410,76 @@ private fun HomeContent(
                     }
                 }
                 itemsIndexed(state.sections, key = { _, section -> section.id }) { index, section ->
-                    ContentRow(
-                        section = section,
-                        onItemClick = when (section.style) {
-                            RowStyle.CONTINUE_WATCHING -> onResume
-                            RowStyle.STREAMING_SERVICES -> ::openStreamingService
-                            else -> ::navigateToContent
-                        },
-                        modifier = Modifier.padding(bottom = MangoDimens.RowSpacing),
-                        posterScale = 0.75f,
-                        onFocusChanged = { hasFocus -> if (hasFocus) focusedRowIndex = index },
-                        firstItemFocusRequester = when {
-                            isRestoring && index == restoreRowIndex -> restoreFocusRequester
-                            fallbackTarget?.rowIndex == index -> fallbackFocusRequester
-                            else -> null
-                        },
-                        targetItemIndex = when {
-                            isRestoring && index == restoreRowIndex -> restoreItemIndex ?: 0
-                            fallbackTarget?.rowIndex == index -> fallbackTarget?.itemIndex ?: 0
-                            else -> 0
-                        },
-                        listState = when {
-                            isRestoring && index == restoreRowIndex -> restoreRowListState
-                            fallbackTarget?.rowIndex == index -> fallbackRowListState
-                            else -> rememberLazyListState()
-                        },
-                        onItemFocusChanged = { itemIndex ->
-                            lastFocusedItemIndex = itemIndex
-                            lastFocusedSectionId = section.id
-                            lastFocusedContentId = section.items.getOrNull(itemIndex)?.id
-                        },
-                        onNavigateUpPastRow = if (index == 0) {
-                            {
-                                // Hero buttons no longer auto-scroll into view
-                                // (see HeroSection) — returning to them from the
-                                // first content row needs to be explicit too.
-                                // The list glides back up to the hero first, and only then is
-                                // it pinned to the top (heroRegionFocused is what holds it
-                                // there, and would jump it at once, as it used to) and the
-                                // Play button focused.
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(0, 0)
-                                    heroRegionFocused = true
-                                    runCatching { playFocusRequester.requestFocus() }
-                                }
+                    val restoring = isRestoring && index == restoreRowIndex
+                    val fallingBack = fallbackTarget?.rowIndex == index
+                    val rowState = when {
+                        restoring -> restoreRowListState
+                        fallingBack -> fallbackRowListState
+                        else -> rememberLazyListState()
+                    }
+                    val requester = if (restoring) restoreFocusRequester else if (fallingBack) fallbackFocusRequester else null
+                    val requestedItem = if (restoring) restoreItemIndex ?: 0 else if (fallingBack) fallbackTarget?.itemIndex ?: 0 else 0
+                    val onRowFocus = { hasFocus: Boolean -> if (hasFocus) focusedRowIndex = index }
+                    val onItemFocus = { itemIndex: Int ->
+                        lastFocusedItemIndex = itemIndex
+                        lastFocusedSectionId = section.id
+                        lastFocusedContentId = section.items.getOrNull(itemIndex)?.id
+                    }
+                    val onUp: (() -> Unit)? = if (index > 0) null else {
+                        {
+                            // Hero buttons no longer auto-scroll into view
+                            // (see HeroSection) — returning to them from the
+                            // first content row needs to be explicit too.
+                            // The list glides back up to the hero first, and only then is
+                            // it pinned to the top (heroRegionFocused is what holds it
+                            // there, and would jump it at once, as it used to) and the
+                            // Play button focused.
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(0, 0)
+                                heroRegionFocused = true
+                                runCatching { playFocusRequester.requestFocus() }
                             }
-                        } else {
-                            null
                         }
-                    )
+                    }
+                    if (section.style == RowStyle.STREAMING_SERVICES) {
+                        HomeTilesRow(
+                            section = section,
+                            sizes = sizes,
+                            onItemClick = ::openStreamingService,
+                            modifier = Modifier.padding(bottom = 24.dp),
+                            onNavigateUpPastRow = onUp,
+                            onFocusChanged = onRowFocus,
+                            targetFocusRequester = requester,
+                            targetItemIndex = requestedItem,
+                            onItemFocusChanged = onItemFocus,
+                            listState = rowState
+                        )
+                    } else {
+                        HomePanelRow(
+                            section = section,
+                            sizes = sizes,
+                            trailers = trailers,
+                            onItemClick = if (section.style == RowStyle.CONTINUE_WATCHING) onResume else ::navigateToContent,
+                            modifier = Modifier.padding(bottom = 20.dp),
+                            onNavigateUpPastRow = onUp,
+                            onFocusChanged = onRowFocus,
+                            targetFocusRequester = requester,
+                            targetItemIndex = requestedItem,
+                            onItemFocusChanged = onItemFocus,
+                            listState = rowState
+                        )
+                    }
                 }
                 item(key = "bottom_spacer") {
                     Spacer(Modifier.height(48.dp))
                 }
             }
         }
+        }
 
         TopNavBar(
-            visible = rememberNavBarVisible(listState),
-            // no dark band behind the bar, even once the page has scrolled under it (the pill and the profile chip have their own background)
-            transparentBackground = true,
+            // always there on Home: the row the remote is on rests right under it
+            transparentBackground = atTop,
             modifier = Modifier
                 .align(Alignment.TopCenter),
             selectedIndex = 0,
@@ -469,23 +499,15 @@ private fun HomeContent(
     }
 }
 
-/**
- * The hero's colour wash (the web app's `.home__wash`): one wide ellipse of [color] centred a little under the hero's lower edge, strongest in the middle and
- * fading smoothly to nothing at its rim (many eased stops, so there is no visible edge), drawn over the hero's bottom and the first rows' background. The rows
- * are drawn after it.
- */
-private fun DrawScope.drawHeroWash(color: Color, alpha: Float, screenHeightPx: Float) {
+/** The light of the featured title's picture at the top of the page (the web app's `.home__wash`): strongest behind the bar, gone a little below the card. */
+private fun DrawScope.drawTopWash(color: Color, alpha: Float) {
     if (alpha <= 0.001f || color.alpha == 0f) return
-    val top = size.height - screenHeightPx * 0.34f
-    val height = screenHeightPx * 0.78f
-    val centre = Offset(size.width / 2f, top + height / 2f)
-    val radiusX = size.width * 0.8f
-    val radiusY = height / 2f
-    val stops = Array(9) { i ->
-        val t = i / 8f
-        t to color.copy(alpha = if (i == 8) 0f else alpha * exp(-3f * t * t))
-    }
-    scale(scaleX = 1f, scaleY = radiusY / radiusX, pivot = centre) {
-        drawCircle(brush = Brush.radialGradient(colorStops = stops, center = centre, radius = radiusX), radius = radiusX, center = centre)
-    }
+    val top = -MangoDimens.NavBarHeight.toPx()
+    val height = size.height - top + 40.dp.toPx()
+    drawRect(
+        brush = Brush.verticalGradient(0f to color, 0.45f to color.copy(alpha = 0.45f), 1f to color.copy(alpha = 0f), startY = top, endY = top + height),
+        topLeft = Offset(0f, top),
+        size = Size(size.width, height),
+        alpha = alpha
+    )
 }

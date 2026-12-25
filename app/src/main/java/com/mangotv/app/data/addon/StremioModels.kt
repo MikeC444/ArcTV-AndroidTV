@@ -1,6 +1,7 @@
 package com.mangotv.app.data.addon
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Wire-format models for the Stremio addon protocol's catalog/meta/stream
@@ -26,7 +27,10 @@ data class StremioMetaPreview(
     val releaseInfo: String? = null,
     val imdbRating: String? = null,
     val genres: List<String>? = null,
-    val runtime: String? = null
+    val runtime: String? = null,
+    // Read leniently (see trailerIdsOf): addons are not consistent about these two, and an odd one must not cost the whole catalogue
+    val trailers: JsonElement? = null,
+    val trailerStreams: JsonElement? = null
 )
 
 @Serializable
@@ -62,7 +66,9 @@ data class StremioMeta(
     val runtime: String? = null,
     val director: List<String>? = null,
     val cast: List<String>? = null,
-    val videos: List<StremioVideo>? = null
+    val videos: List<StremioVideo>? = null,
+    val trailers: JsonElement? = null,
+    val trailerStreams: JsonElement? = null
 )
 
 /**

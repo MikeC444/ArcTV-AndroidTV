@@ -1,5 +1,21 @@
 package com.mangotv.app.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import com.mangotv.app.R
+import com.mangotv.app.ui.theme.MangoSurface
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ContentTransform
@@ -18,9 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,7 +68,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +90,6 @@ import com.mangotv.app.ui.components.HeroIconButton
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.MangoButtonStyle
 import com.mangotv.app.ui.theme.MangoBackground
-import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -92,12 +103,22 @@ private val HeroTextShadow = Shadow(
     blurRadius = 10f
 )
 
+private val HeroCorner = 18.dp
+private val HeroShape = RoundedCornerShape(HeroCorner)
+
 private const val HERO_FIRST_IMAGES = 4
 private const val HERO_REST_DELAY_MS = 2_500L
 
+/**
+ * The featured title: one large rounded card that changes title by itself. At rest it shows only the title and a line of facts. While the remote is on it, it gets a
+ * white outline and opens: the title glides up and the description and the buttons appear under it, and it waits on that title until the remote leaves.
+ */
 @Composable
 fun HeroSection(
     items: List<Content>,
+    // The card's own size: Home works it out so that the streaming tiles under it are in view
+    width: Dp,
+    height: Dp,
     playFocusRequester: FocusRequester,
     onPlay: (Content) -> Unit,
     onAddToList: (Content) -> Unit,
@@ -153,26 +174,19 @@ fun HeroSection(
         }
     }
 
-    LaunchedEffect(items) {
-        if (items.size <= 1) return@LaunchedEffect
+    // The remote is on the card (on one of its buttons): it is open, and stays on this title
+    var open by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items, open) {
+        if (items.size <= 1 || open) return@LaunchedEffect
         while (true) {
             delay(HERO_ROTATE_MILLIS)
             index = (index + 1) % items.size
         }
     }
 
-    // The backdrop's minimum cinematic height, as a floor rather than a
-    // fixed height: title/description length varies, and a fixed/exact
-    // height risks the bottom-aligned text column needing more room than
-    // that — since Box doesn't clip by default, it would silently overflow
-    // above the box's own top edge, invisible and unreachable by scrolling.
-    // matchParentSize() below defers the backdrop's size to whatever the
-    // text column actually needs (at least this floor, more if required),
-    // rather than the other way around.
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
-    // How far a slide travels: the whole screen width, so the picture and the text cross together.
-    val screenWidthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-    val screenHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
+    val widthPx = with(LocalDensity.current) { width.roundToPx() }
+    val heightPx = with(LocalDensity.current) { height.roundToPx() }
 
     // Decode the next two slides' pictures NOW, into Coil's memory cache, with exactly the request the slide will use (same size and bitmap
     // format, so it is a cache hit): until now only the download was warmed, so every slide change decoded a full-screen picture just as the
@@ -182,210 +196,145 @@ fun HeroSection(
         val imageLoader = context.imageLoader
         for (ahead in 1..2) {
             val url = items[(index + ahead) % items.size].backdropUrl ?: continue
-            imageLoader.enqueue(heroBackdropRequest(context, sharpBackdrop(url) ?: url, screenWidthPx, screenHeightPx))
+            imageLoader.enqueue(heroBackdropRequest(context, sharpBackdrop(url) ?: url, widthPx, heightPx))
         }
     }
-    val heroMinHeight = screenHeightDp * 0.82f
+    val openness = animateFloatAsState(if (open) 1f else 0f, tween(380, easing = MangoMotion.StandardEasing), label = "heroOpen")
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = heroMinHeight)
-            // graphicsLayer's own clip (set on the backdrop's AsyncImage
-            // below) only clips content to that layer's own shape, which
-            // travels WITH the scaleX/scaleY transform — it does nothing to
-            // stop the now-larger scaled layer from visually extending past
-            // THIS Box's bounds, since Box doesn't clip its children by
-            // default. Clipping has to happen here, at the parent, so the
-            // Ken Burns zoom stays contained within the hero regardless of
-            // scale.
-            .clipToBounds()
+            .size(width, height)
+            .onFocusChanged { open = it.hasFocus }
+            .clip(HeroShape)
+            .background(MangoSurface)
+            .drawWithContent {
+                drawContent()
+                val line = 2.dp.toPx()
+                drawRoundRect(
+                    color = Color.White,
+                    alpha = 0.85f * openness.value,
+                    topLeft = Offset(line / 2f, line / 2f),
+                    size = Size(size.width - line, size.height - line),
+                    cornerRadius = CornerRadius(HeroCorner.toPx() - line / 2f),
+                    style = Stroke(line)
+                )
+            }
     ) {
         // Each title is a slide: the next one slides in from the right as the old one slides out to the left (as on
         // the web). Keyed by id, not by the Content itself: a watched-flag refresh hands the hero an equal-looking copy
         // of the same title, which must not replay the slide.
         AnimatedContent(
             targetState = current.id,
-            transitionSpec = { heroSlideTransition(screenWidthPx) },
+            transitionSpec = { heroSlideTransition(widthPx) },
             label = "heroBackdrop",
             modifier = Modifier.matchParentSize()
         ) { id ->
-            // The slow zoom only runs while the slide is settled: not while it slides in or out (two full-screen pictures zooming and
+            // The slow zoom only runs while the slide is settled: not while it slides in or out (two large pictures zooming and
             // sliding together was too much for a Fire TV), and the outgoing one just stays as it was.
             val settled = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
             KenBurnsBackdrop(
                 url = (items.firstOrNull { it.id == id } ?: current).backdropUrl,
                 zoom = settled,
-                widthPx = screenWidthPx,
-                heightPx = screenHeightPx
+                widthPx = widthPx,
+                heightPx = heightPx
             )
         }
 
-        // A much lighter left-to-right gradient than before — just enough
-        // of an assist that text stays readable, without darkening the
-        // artwork into "dark spots" across most of the hero. Text itself
-        // also carries a drop shadow (HeroTextShadow) as the primary
-        // legibility mechanism now, so this can stay subtle.
+        // Shade for the writing: a corner of it at the bottom left, darker while the card is open, and a little along the bottom and the top
         Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            MangoBackground.copy(alpha = 0.55f),
-                            MangoBackground.copy(alpha = 0.2f),
-                            Color.Transparent
-                        )
-                    )
+            modifier = Modifier.matchParentSize().drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        0f to MangoBackground.copy(alpha = 0.9f), 0.5f to MangoBackground.copy(alpha = 0.55f), 1f to Color.Transparent,
+                        center = Offset(0f, size.height), radius = size.width * 0.72f
+                    ),
+                    alpha = 0.65f + 0.35f * openness.value
                 )
+                drawRect(Brush.verticalGradient(0f to MangoBackground.copy(alpha = 0.3f), 0.2f to Color.Transparent, 0.55f to Color.Transparent, 1f to MangoBackground.copy(alpha = 0.6f)))
+            }
         )
 
-        // Bottom fade so the hero blends into the row content below. This
-        // now ramps all the way to a fully opaque MangoBackground at the
-        // very bottom edge, matching the solid background the "Popular"
-        // row sits on — previously it topped out at 0.4 alpha, so the
-        // backdrop was still partly visible right up to the hero's bottom
-        // edge and cut off abruptly instead of blending in.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            MangoBackground.copy(alpha = 0.15f),
-                            MangoBackground.copy(alpha = 0.6f),
-                            MangoBackground
-                        )
-                    )
-                )
-        )
+        Image(painterResource(R.drawable.arc_mark), contentDescription = null, modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp).size(28.dp))
 
-        // Which title this is, out of how many: one small dot per title, the current one a longer pill, at the bottom right
-        // (as on the web). Only shown, not focusable: the hero rotates by itself, and a focus stop here would sit in the
+        // Which title this is, out of how many. Only shown, not focusable: the card changes by itself, and a focus stop here would sit in the
         // way of the remote moving between the buttons and the rows below.
         if (items.size > 1) {
-            HeroPageDots(
-                count = items.size,
-                selected = index % items.size,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = MangoDimens.ScreenPaddingHorizontal, bottom = 28.dp)
-            )
+            HeroPageDots(count = items.size, selected = index % items.size, modifier = Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 24.dp))
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = MangoDimens.ScreenPaddingHorizontal,
-                    end = MangoDimens.ScreenPaddingHorizontal,
-                    bottom = 56.dp
-                )
-                .widthIn(max = 760.dp),
-            // The column can be measured taller than its content needs (it's
-            // floored to heroMinHeight above) — pack content to the bottom
-            // of that space so it stays visually pinned to the hero's
-            // bottom edge instead of stranding a gap below the buttons.
-            verticalArrangement = Arrangement.Bottom
-        ) {
-            // The title, details and description slide with the picture; the buttons below stay where they are, so
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            current.genres.firstOrNull()?.let { HomeChip("\uD83C\uDF7F  In the mood for ${it.name}?") }
+            current.rating?.takeIf { it > 0 }?.let { HomeChip("\u2B50  ${imdb(it)}") }
+        }
+
+        Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 30.dp, end = 30.dp, bottom = 22.dp)) {
+            // The title and its facts slide with the picture; the buttons below stay where they are, so
             // the remote's focus is never disturbed by the rotation. Same slide as the backdrop, in step with it.
             AnimatedContent(
                 targetState = current.id,
-                transitionSpec = { heroSlideTransition(screenWidthPx) },
+                transitionSpec = { heroSlideTransition(widthPx) },
                 contentAlignment = Alignment.BottomStart,
                 label = "heroText"
             ) { id ->
                 val item = items.firstOrNull { it.id == id } ?: current
                 Column {
-                // Prefer the addon-supplied clearlogo (a stylized title graphic,
-                // the way Stremio/Nuvio render hero titles) when one's
-                // available, falling back to plain text otherwise — catalog
-                // preview responses don't always carry a logo the way a full
-                // meta fetch does, so this is frequently the fallback path here
-                // even when it isn't on the detail page.
-                if (item.logoUrl != null) {
-                    // A fully fixed box (not height-plus-max-width) so the
-                    // rendered logo is always the same footprint regardless of
-                    // the source image's own aspect ratio — a height-plus-
-                    // widthIn(max) combination let a wide logo render far
-                    // beyond the intended cap.
-                    AsyncImage(
-                        model = item.logoUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart,
-                        modifier = Modifier.size(width = 380.dp, height = 90.dp)
-                    )
-                } else {
-                    Text(
-                        text = item.title,
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.displayMedium.copy(shadow = HeroTextShadow),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Row {
-                    val metaParts = buildList {
-                        item.year?.let { add(it.toString()) }
-                        item.ageRating?.let { add(it) }
-                        item.runtimeMinutes?.let { add("${it / 60}h ${it % 60}m") }
-                        item.rating?.let { add("★ ${"%.1f".format(it)}") }
-                    }
-                    // Sized down from the shared titleMedium/bodyMedium/bodyLarge
-                    // tokens via .copy() (font family/weight/letter-spacing still
-                    // come from them) rather than editing those tokens directly
-                    // in Type.kt -- this is scoped to the hero's own meta/genre/
-                    // description text specifically, not every other screen that
-                    // happens to use the same named styles.
-                    Text(
-                        text = metaParts.joinToString("   •   "),
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            shadow = HeroTextShadow
-                        ),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                if (item.genres.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = item.genres.joinToString("  ·  ") { it.name },
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            shadow = HeroTextShadow
+                    // The addon's clearlogo (the title in its own lettering) when it has one, else the name in plain text. In a box of a
+                    // fixed size, so every logo has the same footprint whatever its picture's proportions.
+                    if (item.logoUrl != null) {
+                        AsyncImage(
+                            model = item.logoUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomStart,
+                            modifier = Modifier.size(width = 300.dp, height = 84.dp)
                         )
+                    } else {
+                        Text(
+                            text = item.title,
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.displayMedium.copy(shadow = HeroTextShadow),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = width * 0.6f)
+                        )
+                    }
+                    Spacer(Modifier.height(if (item.logoUrl != null) 3.dp else 12.dp)) // most logos have some room of their own around them
+                    Text(
+                        text = panelFacts(item, null).joinToString("  \u2022  "),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, lineHeight = 18.sp, shadow = HeroTextShadow),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = item.description,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        shadow = HeroTextShadow
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            // The part that opens. It is always there, so the remote can go straight to Play, but it takes up no room until the card is open: the title
+            // above it then glides up. Its height is only read while laying out, so nothing is recomposed on the way.
+            Column(
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = openness.value
+                        clip = openness.value < 1f // never while open: a focused button is a little larger than its place
+                    }
+                    .layout { measurable, constraints ->
+                        val child = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                        val room = (child.height * openness.value).roundToInt()
+                        // Folded away upwards, not downwards: hanging below the card, the unseen Play button was what the remote's DOWN found from the tiles
+                        layout(child.width, room) { child.place(0, room - child.height) }
+                    }
+            ) {
+            if (current.description.isNotBlank()) {
+                Text(
+                    text = current.description,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp, lineHeight = 19.sp, shadow = HeroTextShadow),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 12.dp).widthIn(max = width * 0.46f)
+                )
+            }
+            Spacer(Modifier.height(18.dp))
 
             // Handling UP here (imperatively) rather than only through
             // focusProperties/focusUp: that mechanism points at a
@@ -426,27 +375,30 @@ fun HeroSection(
                     }
                 }
             ) {
-                // bringIntoViewOnFocus = false on all three: the hero is
-                // sized to always fit within one viewport (see heroMinHeight
-                // above), so these buttons are already fully visible
-                // whenever the list is at the top — automatic scroll-into-
-                // view has nothing legitimate to do here and was instead
-                // firing on stale/pre-layout coordinates right after the
-                // explicit scrollToItem(0, 0) in onNavigateUpPastHero,
-                // causing a second, unwanted scroll. Returning to the hero
-                // from a scrolled-down content row is handled explicitly by
-                // ContentRow's onNavigateUpPastRow instead.
+                // bringIntoViewOnFocus = false on all of them: the card is always fully in view while the remote is on it (Home sees to that)
                 MangoButton(
                     text = "Play",
                     icon = Icons.Filled.PlayArrow,
                     onClick = { onPlay(current) },
                     style = MangoButtonStyle.LIGHT,
+                    compact = true,
                     focusRequester = playFocusRequester,
                     focusUp = navUpFocusRequester,
                     bringIntoViewOnFocus = false
                 )
+                Spacer(Modifier.width(12.dp))
+                MangoButton(
+                    text = "More Info",
+                    icon = Icons.Filled.Info,
+                    onClick = { onMoreInfo(current) },
+                    style = MangoButtonStyle.GLASS,
+                    pill = true,
+                    compact = true,
+                    focusUp = navUpFocusRequester,
+                    bringIntoViewOnFocus = false
+                )
                 if (findTrailer != null) {
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(12.dp))
                     val trailerId = trailers[current.id]
                     val lookedUp = trailers.containsKey(current.id)
                     // Dimmed (but still focusable, so the remote can land on it) until a trailer is found; pressing it
@@ -463,26 +415,22 @@ fun HeroSection(
                         },
                         style = MangoButtonStyle.GLASS,
                         pill = true,
+                        compact = true,
                         focusUp = navUpFocusRequester,
                         bringIntoViewOnFocus = false,
                         dimmed = trailerId == null
                     )
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(12.dp))
                 val isSaved = current.id in savedIds
                 HeroIconButton(
                     icon = if (isSaved) Icons.Filled.Check else Icons.Filled.Add,
                     contentDescription = if (isSaved) "Remove from My List" else "Add to My List",
                     onClick = { onAddToList(current) },
+                    compact = true,
                     focusUp = navUpFocusRequester
                 )
-                Spacer(Modifier.width(16.dp))
-                HeroIconButton(
-                    icon = Icons.Filled.Info,
-                    contentDescription = "More Info",
-                    onClick = { onMoreInfo(current) },
-                    focusUp = navUpFocusRequester
-                )
+            }
             }
         }
     }
@@ -499,13 +447,13 @@ private fun HeroPageDots(count: Int, selected: Int, modifier: Modifier = Modifie
         repeat(count) { dotIndex ->
             val isSelected = dotIndex == selected
             val width by animateDpAsState(
-                targetValue = if (isSelected) 24.dp else 8.dp,
+                targetValue = if (isSelected) 20.dp else 6.dp,
                 animationSpec = tween(durationMillis = MangoMotion.MediumMillis),
                 label = "heroDotWidth"
             )
             Box(
                 modifier = Modifier
-                    .size(width = width, height = 8.dp)
+                    .size(width = width, height = 6.dp)
                     .clip(CircleShape)
                     .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.4f))
             )

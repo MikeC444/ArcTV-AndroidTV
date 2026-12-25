@@ -3,14 +3,11 @@ package com.mangotv.app.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,18 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.ui.home.STREAMING_LOGOS
-import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoMotion
-import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
-
-/** How many tiles are across the screen, whatever its size (as on the web app). */
-private const val TILES_ACROSS = 5
 
 /** A logo drawn all white or all black on its service's own tile colour. */
 private enum class LogoTint { White, Black }
@@ -144,7 +133,7 @@ private fun DrawScope.drawGlass(corner: Float) {
 }
 
 /**
- * One streaming-service tile on Home (Netflix, Disney+ ...): Continue Watching's shape, five across, the service's logo on its own colour in a rounded
+ * One streaming-service tile on Home (Netflix, Disney+ ...): the service's logo on its own colour in a rounded
  * glass slab with a coloured light beneath it (the web app's "glass" look, `StreamingTiles.tsx` and `.row--streaming` in `components.css`). Focused, it
  * lifts, tips back a little and the light beneath it grows. [content] is a stand-in: its id is `streaming:<service>` and its title the service's name.
  */
@@ -152,13 +141,10 @@ private fun DrawScope.drawGlass(corner: Float) {
 fun StreamingTile(
     content: Content,
     onClick: () -> Unit,
+    width: Dp,
+    height: Dp,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null,
-    onFocusChanged: (Boolean) -> Unit = {},
-    // Home shrinks its poster rows with this (see ContentCard); it is only needed here for the gap between tiles
-    posterScale: Float = 1f,
-    // The width of the row the tile is in (five tiles fit it exactly); the screen's configured width until it is known
-    rowWidth: Dp? = null
+    onFocusChanged: (Boolean) -> Unit = {}
 ) {
     val service = content.id.removePrefix("streaming:")
     val brand = BRANDS[service]
@@ -166,94 +152,78 @@ fun StreamingTile(
     var focused by remember { mutableStateOf(false) }
     val focus by animateFloatAsState(targetValue = if (focused) 1f else 0f, animationSpec = MangoMotion.focusTween, label = "tileFocus")
 
-    val screenWidth = rowWidth ?: LocalConfiguration.current.screenWidthDp.dp
-    val gap = MangoDimens.CardSpacing * posterScale
-    // (never below zero: the row's width can be 0 or small for a moment while it is first measured, and a negative size made the padding below throw
-    // "Padding must be non-negative", which closed the app)
-    val width = ((screenWidth - MangoDimens.ScreenPaddingHorizontal * 2 - gap * (TILES_ACROSS - 1)) / TILES_ACROSS).coerceAtLeast(0.dp)
-    val height = width * (MangoDimens.ContinueWatchingHeight.value / MangoDimens.ContinueWatchingWidth.value)
-    val corner = 14.dp
+    val corner = 10.dp
     val shape = RoundedCornerShape(corner)
     val glow = brand?.glow ?: Color.White.copy(alpha = 0.25f)
     val glowAlpha = if (brand != null) brand.rest + (brand.hover - brand.rest) * focus else 0.12f + 0.13f * focus
 
-    Column(modifier = modifier.width(width)) {
-        Box(
-            modifier = Modifier
-                .width(width)
-                .height(height)
-                // the light beneath the tile (the web's soft `0 28px 38px -16px glow`): one smooth, wide ellipse of light centred on the tile's lower edge, half
-                // behind the tile, fading out like a blur (many eased stops, so there are no visible bands); drawn because blurred shadows are not
-                // available on older Android versions
-                .drawBehind {
-                    val centre = Offset(size.width / 2f, size.height - 4.dp.toPx())
-                    val radius = size.width * 0.62f
-                    val strength = (glowAlpha * 1.1f).coerceIn(0f, 1f)
-                    val stops = Array(9) { i ->
-                        val t = i / 8f
-                        t to glow.copy(alpha = if (i == 8) 0f else strength * exp(-4f * t * t))
-                    }
-                    scale(scaleX = 1f, scaleY = 0.42f, pivot = centre) {
-                        drawCircle(brush = Brush.radialGradient(colorStops = stops, center = centre, radius = radius), radius = radius, center = centre)
-                    }
+    Box(
+        modifier = modifier
+            .width(width)
+            .height(height)
+            // the light beneath the tile (the web's soft `0 28px 38px -16px glow`): one smooth, wide ellipse of light centred on the tile's lower edge, half
+            // behind the tile, fading out like a blur (many eased stops, so there are no visible bands); drawn because blurred shadows are not
+            // available on older Android versions
+            .drawBehind {
+                val centre = Offset(size.width / 2f, size.height - 4.dp.toPx())
+                val radius = size.width * 0.62f
+                val strength = (glowAlpha * 1.1f).coerceIn(0f, 1f)
+                val stops = Array(9) { i ->
+                    val t = i / 8f
+                    t to glow.copy(alpha = if (i == 8) 0f else strength * exp(-4f * t * t))
                 }
-                // focused: lifts a little (the web's translateY(-6px)). Only the drawing moves, not the tile's place: the remote's focus search goes by the
-                // places, and a tile that really moved up made its neighbour look "below" it, so DOWN went sideways between two tiles instead of to the next row
-                .drawWithContent {
-                    translate(top = -6.dp.toPx() * focus) { this@drawWithContent.drawContent() }
-                }
-        ) {
-            TvFocusSurface(
-                onClick = onClick,
-                modifier = Modifier.width(width).height(height),
-                shape = shape,
-                focusedScale = 1.05f,
-                focusedElevation = 12f,
-                backgroundColor = brand?.bg ?: Color.Black,
-                focusRequester = focusRequester,
-                onFocusChanged = { isFocused -> focused = isFocused; onFocusChanged(isFocused) },
-                bringIntoViewOnFocus = false
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize().drawBehind {
-                        if (brand?.gradientAngle != null && brand.gradient.isNotEmpty()) drawRect(cssLinearGradient(brand.gradientAngle, brand.gradient, size))
-                        drawGlass(corner.toPx())
-                    }
-                )
-                if (logo != null) {
-                    Image(
-                        painter = painterResource(logo),
-                        contentDescription = content.title,
-                        contentScale = ContentScale.Fit,
-                        colorFilter = when (brand?.tint) {
-                            LogoTint.White -> ColorFilter.tint(Color.White)
-                            LogoTint.Black -> ColorFilter.tint(Color.Black)
-                            null -> null
-                        },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = width * 0.18f, vertical = height * 0.14f)
-                    )
-                } else {
-                    Text(
-                        text = content.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = (width.value * 0.11f).sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp)
-                    )
+                scale(scaleX = 1f, scaleY = 0.42f, pivot = centre) {
+                    drawCircle(brush = Brush.radialGradient(colorStops = stops, center = centre, radius = radius), radius = radius, center = centre)
                 }
             }
+            // focused: lifts a little (the web's translateY(-6px)). Only the drawing moves, not the tile's place: the remote's focus search goes by the
+            // places, and a tile that really moved up made its neighbour look "below" it, so DOWN went sideways between two tiles instead of to the next row
+            .drawWithContent {
+                translate(top = -6.dp.toPx() * focus) { this@drawWithContent.drawContent() }
+            }
+    ) {
+        TvFocusSurface(
+            onClick = onClick,
+            modifier = Modifier.width(width).height(height),
+            shape = shape,
+            focusedScale = 1.05f,
+            focusedElevation = 12f,
+            backgroundColor = brand?.bg ?: Color.Black,
+            borderColor = Color.White,
+            borderWidth = 3.dp,
+            onFocusChanged = { isFocused -> focused = isFocused; onFocusChanged(isFocused) },
+            bringIntoViewOnFocus = false
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().drawBehind {
+                    if (brand?.gradientAngle != null && brand.gradient.isNotEmpty()) drawRect(cssLinearGradient(brand.gradientAngle, brand.gradient, size))
+                    drawGlass(corner.toPx())
+                }
+            )
+            if (logo != null) {
+                Image(
+                    painter = painterResource(logo),
+                    contentDescription = content.title,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = when (brand?.tint) {
+                        LogoTint.White -> ColorFilter.tint(Color.White)
+                        LogoTint.Black -> ColorFilter.tint(Color.Black)
+                        null -> null
+                    },
+                    modifier = Modifier.fillMaxSize().padding(horizontal = width * 0.18f, vertical = height * 0.14f)
+                )
+            } else {
+                Text(
+                    text = content.title,
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (width.value * 0.11f).sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 10.dp)
+                )
+            }
         }
-
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = content.title,
-            color = if (focused) TextPrimary else TextSecondary,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

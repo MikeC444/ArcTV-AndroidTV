@@ -83,8 +83,6 @@ fun ContentCard(
     // e.g. Home shrinking its poster rows. Defaults to 1f so every other
     // existing caller is unaffected.
     posterScale: Float = 1f,
-    // The width of the row this card is in, when known: the streaming tiles (five across) are sized from it.
-    rowWidth: androidx.compose.ui.unit.Dp? = null,
     // Reports this specific card's own focus state, distinct from a row's
     // aggregate "is any card in me focused" (see ContentRow.onFocusChanged)
     // -- e.g. My List uses this to remember exactly which title the user
@@ -93,10 +91,6 @@ fun ContentCard(
     // A streaming service's page (see ServiceCardStyle); null everywhere else, so every other card is unchanged.
     serviceStyle: ServiceCardStyle? = null
 ) {
-    if (style == RowStyle.STREAMING_SERVICES) {
-        StreamingTile(content = content, onClick = onClick, modifier = modifier, focusRequester = focusRequester, onFocusChanged = onFocusChanged, posterScale = posterScale, rowWidth = rowWidth)
-        return
-    }
     val isContinueWatching = style == RowStyle.CONTINUE_WATCHING
     val scale = (if (compact) 2f / 3f else 1f) * posterScale
     val wideCard = serviceStyle?.wide == true

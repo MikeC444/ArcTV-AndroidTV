@@ -23,50 +23,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mangotv.app.ui.browse.GRID_COLUMNS
+import com.mangotv.app.ui.home.HomeSizes
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
 
+/** Home before anything has arrived, in Home's own shapes (see HomeSizes): the featured card, the streaming tiles and the top of a row of posters. */
 @Composable
 fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MangoBackground)
-    ) {
-        ShimmerBox(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(520.dp),
-            shape = RoundedCornerShape(0.dp)
-        )
-        Spacer(Modifier.height(32.dp))
-        repeat(3) {
-            Column(modifier = Modifier.padding(bottom = 32.dp)) {
-                ShimmerBox(
-                    modifier = Modifier
-                        .padding(horizontal = MangoDimens.ScreenPaddingHorizontal)
-                        .width(180.dp)
-                        .height(20.dp)
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(MangoDimens.CardSpacing)
-                ) {
-                    repeat(6) {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .width(MangoDimens.PosterWidth)
-                                .height(MangoDimens.PosterHeight)
-                        )
-                    }
-                }
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(MangoBackground).clipToBounds()) {
+        val sizes = HomeSizes(rowWidth = maxWidth, screenHeight = maxHeight)
+        Column(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, top = MangoDimens.NavBarHeight)) {
+            ShimmerBox(Modifier.width(sizes.inner).height(sizes.cardHeight), RoundedCornerShape(18.dp))
+            Spacer(Modifier.height(HomeSizes.CardGap))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(6) { ShimmerBox(Modifier.width(sizes.tileWidth).height(sizes.tileHeight)) }
             }
         }
     }

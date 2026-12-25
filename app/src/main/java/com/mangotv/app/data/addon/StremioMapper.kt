@@ -11,6 +11,11 @@ import com.mangotv.app.data.model.Season
 import com.mangotv.app.data.model.SourceHealth
 import com.mangotv.app.data.model.Stream
 import com.mangotv.app.data.torrent.trackersFromStremioSources
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 fun StremioMetaPreview.toContent(providerId: String): Content {
     val year = releaseInfo
@@ -35,7 +40,8 @@ fun StremioMetaPreview.toContent(providerId: String): Content {
         runtimeMinutes = runtimeMinutes,
         rating = imdbRating?.toDoubleOrNull(),
         genres = genres.orEmpty().map { Genre(id = it.lowercase(), name = it) },
-        providerId = providerId
+        providerId = providerId,
+        trailerIds = trailerIdsOf(trailerStreams, trailers)
     )
 }
 
@@ -65,8 +71,17 @@ fun StremioMeta.toContent(providerId: String): Content {
         cast = cast.orEmpty().map { CastMember(name = it) },
         director = director?.takeIf { it.isNotEmpty() }?.joinToString(", "),
         providerId = providerId,
-        seasons = videos.orEmpty().toSeasons()
+        seasons = videos.orEmpty().toSeasons(),
+        trailerIds = trailerIdsOf(trailerStreams, trailers)
     )
+}
+
+private val YOUTUBE_ID = Regex("^[\\w-]{11}$")
+
+/** The YouTube ids of a title's trailers, in the addon's order: `trailerStreams[].ytId`, then `trailers[].source`. Anything that is not a YouTube id is dropped. */
+fun trailerIdsOf(trailerStreams: JsonElement?, trailers: JsonElement?): List<String> {
+    fun ids(list: JsonElement?, key: String) = (list as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull }
+    return (ids(trailerStreams, "ytId") + ids(trailers, "source")).filter { YOUTUBE_ID.matches(it) }.distinct()
 }
 
 /**

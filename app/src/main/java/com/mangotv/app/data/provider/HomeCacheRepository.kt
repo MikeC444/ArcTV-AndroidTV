@@ -40,7 +40,8 @@ private data class CachedContent(
     val runtimeMinutes: Int? = null,
     val rating: Double? = null,
     val genreNames: List<String> = emptyList(),
-    val providerId: String? = null
+    val providerId: String? = null,
+    val trailerIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -117,7 +118,8 @@ private fun Content.toCached() = CachedContent(
     runtimeMinutes = runtimeMinutes,
     rating = rating,
     genreNames = genres.map { it.name },
-    providerId = providerId
+    providerId = providerId,
+    trailerIds = trailerIds.take(3)
 )
 
 private fun CachedContent.toContent() = Content(
@@ -133,7 +135,8 @@ private fun CachedContent.toContent() = Content(
     runtimeMinutes = runtimeMinutes,
     rating = rating,
     genres = genreNames.map { Genre(id = it, name = it) },
-    providerId = providerId
+    providerId = providerId,
+    trailerIds = trailerIds
 )
 
 private fun CachedHomeSection.toHomeSection() = HomeSection(id = id, title = title, items = items.map { it.toContent() })

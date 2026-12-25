@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- YouTube only plays for a page that says which site it is -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+#player, iframe { position: absolute; inset: 0; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+// The trailer that plays in a focused poster on Home, in YouTube's own player (see TrailerPlayer.kt, which loads this page and calls arcPlay / arcStop).
+// It tells the app "playing" once the trailer plays with nothing of YouTube's on top, "ended" when it is over, "failed" when none of the ids plays.
+var GIVE_UP_MS = 20000;   // not playing by then: the title's next trailer (a Fire TV Stick is slow to start one)
+var FELL_BACK_MS = 1800;  // many that won't play send no error: they start to load and fall back to "not started"
+var CLEAR_MS = 4000;      // YouTube lays its title and pause icon over the first seconds: they play out unseen and silent, behind the picture
+var player = null, ready = false, job = null, timers = {};
+
+function tell(what) { if (job && window.ArcTrailer) window.ArcTrailer.post(job.token + ":" + what); }
+function stopTimer(name) { clearTimeout(timers[name]); timers[name] = 0; }
+function timer(name, ms, run) { stopTimer(name); timers[name] = setTimeout(run, ms); }
+function stopTimers() { for (var name in timers) stopTimer(name); }
+
+function arcPlay(token, ids, sound) {
+  stopTimers();
+  job = { token: token, ids: ids, at: -1, sound: sound, started: false, shown: false, loading: false };
+  if (ready) next();
+}
+function arcStop() {
+  stopTimers();
+  job = null;
+  if (ready) { try { player.mute(); player.stopVideo(); } catch (e) {} }
+}
+function next() {
+  if (!job) return;
+  stopTimers();
+  job.at++;
+  if (job.at >= job.ids.length) { tell("failed"); arcStop(); return; }
+  job.started = job.loading = false;
+  player.mute();
+  player.loadVideoById({ videoId: job.ids[job.at] });
+  timer("giveUp", GIVE_UP_MS, next);
+}
+function show() {
+  if (!job || job.shown) return;
+  job.shown = true;
+  if (job.sound) fadeIn(0);
+  tell("playing");
+}
+function fadeIn(volume) {
+  if (!job || !job.shown) return;
+  player.setVolume(volume);
+  if (volume === 0) player.unMute();
+  if (volume < 100) timer("volume", 60, function () { fadeIn(volume + 10); });
+}
+function onState(event) {
+  if (!job) return;
+  var S = YT.PlayerState, state = event.data;
+  stopTimer("fellBack");
+  if (state === S.BUFFERING) job.loading = true;
+  if (state === S.UNSTARTED && job.loading && !job.started) timer("fellBack", FELL_BACK_MS, next);
+  if (state === S.PLAYING) {
+    job.started = true;
+    stopTimer("giveUp");
+    try { player.unloadModule("captions"); } catch (e) {} // YouTube turns them on by itself for a muted video
+    if (!job.shown) timer("clear", CLEAR_MS, show);
+  } else if (!job.shown) {
+    stopTimer("clear"); // it stalled while unseen: YouTube's icon starts over when it goes on
+    if (job.started) timer("giveUp", GIVE_UP_MS, next);
+  }
+  if (state === S.ENDED && job.started) { tell("ended"); arcStop(); }
+  if (state === S.PAUSED && job.started) player.playVideo();
+}
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player("player", {
+    width: "100%", height: "100%",
+    playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, playsinline: 1, rel: 0, origin: location.origin },
+    events: {
+      onReady: function () { ready = true; if (job) next(); },
+      onStateChange: onState,
+      onError: function () { if (job && !job.started) next(); else if (job) { tell("ended"); arcStop(); } }
+    }
+  });
+}
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="tell('failed')"></script>
+</body>
+</html>

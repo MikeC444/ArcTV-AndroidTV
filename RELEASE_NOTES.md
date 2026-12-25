@@ -14,6 +14,11 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
+- A brand-new Home: one big featured card that opens up as you land on it, with your streaming services right underneath.
+- Posters come alive: stop on one and it opens wide with its logo, rating and story.
+- Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
+- A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
+- Continue Watching tells you exactly where you are, down to the minutes left.
 - Pressing a direction on the remote can no longer close the app when focus has nowhere to go.
 - Fewer crashes and freezes on TVs with little memory: Home uses far less memory, and sign-in and the streaming tiles are fixed.
 
