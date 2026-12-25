@@ -6485,3 +6485,19 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** (1) Some videos may not be embedded, by their owner's choice, or not from some networks; when all of a title's trailers are like that it has none on Home. (2) On a real Fire TV Stick, how smooth the opening is, how fast a trailer starts and what the web view does to the low-memory exits of Post-Milestone-198 are unmeasured. If trailers prove too heavy, the setting's default is one line in `TrailerPreferencesRepository`. (3) The logo check in `CardActionsMenuScreenshotTest.backdropWithLogoOverIt` can fail when it is run with a local picture folder (`-PposterDir`), as it looks before the logo has loaded; without the folder, as in CI, it passes. Not changed.
 
 **Issues fixed:** none beyond the above.
+
+## Post-Milestone-200 -- TV: VLC's surround sound no longer needs an app restart to come back
+
+**Status:** Done, built and unit-tested; not yet heard on a Fire TV.
+
+**Context:** The owner reported that 5.1 in the VLC player sometimes turns into stereo, on the same source as well, and only comes back after the app is restarted. `primeSurroundOutput()` (the silent 5.1 output that puts the TV or soundbar into surround before VLC starts, confirmed on the owner's Fire TV Stick 4K Max to be what VLC needs) ran once per run of the app, so once the output had fallen back to stereo nothing woke it again until a restart. That matches the report exactly, but it was found by reading the code, not by catching it on the device.
+
+**Changes:**
+- `primeSurroundOutput()` runs before every VLC playback. It adds about 0.4 s to each start, under the loading screen.
+- `closeVlcPlayer` / `awaitClosedVlcPlayers` (new, `VlcAudio.kt`): a VLC player is still shut down in the background, but the next one now waits for it (3 s at most) before it opens the sound output. Before, a next episode or a new source could start while the last one still held the only surround output.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. `VlcSurroundTest` (new): the 5.1 output is opened for every playback, the next video waits for the last one to close, and one that hangs does not hold it up. LibVLC 3.6.5's `MediaPlayer` was also read: the output the app picks is kept, and HDMI changes do not override it.
+
+**Issues discovered:** if the TV or soundbar drops to stereo in the middle of a video (e.g. it was switched off while paused), that video stays in stereo until it is opened again. The built-in player and separate player apps are not changed.
+
+**Issues fixed:** VLC stuck in stereo until the app was restarted (to be confirmed on the TV).

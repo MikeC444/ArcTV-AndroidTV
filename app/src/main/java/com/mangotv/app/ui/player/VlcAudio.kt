@@ -60,16 +60,41 @@ fun configureVlcAudio(player: MediaPlayer, context: Context, mode: AudioChannelM
     }
 }
 
-@Volatile private var surroundPrimed = false
+/** VLC players being shut down in the background, each still holding the sound output until its thread is done. */
+private val closingPlayers = mutableListOf<Thread>()
+
+/** Shuts a VLC player down with [close] off the main thread (it can block), so that [awaitClosedVlcPlayers] knows about it. */
+fun closeVlcPlayer(close: () -> Unit) {
+    val thread = Thread(close, "vlc-close")
+    synchronized(closingPlayers) {
+        closingPlayers.removeAll { !it.isAlive }
+        closingPlayers += thread
+        thread.start()
+    }
+}
 
 /**
- * Opens a silent 5.1 output for a moment, once per run of the app. On the Fire TV Stick 4K Max, VLC played stereo until the built-in player had
- * played something (that player's output switches the TV or soundbar into surround), after which VLC's surround worked. Doing the same
- * briefly before VLC starts makes the first VLC playback behave like the second. Blocks for a few hundred milliseconds; call off the main thread.
+ * Waits until the players that were just left have let go of the sound output, [timeoutMs] at most (a dead connection can hold one up). A Fire TV has a
+ * single surround output, so the next video could otherwise be started while the one before it still has it. Call off the main thread.
  */
-fun primeSurroundOutput() {
-    if (surroundPrimed) return
-    surroundPrimed = true
+fun awaitClosedVlcPlayers(timeoutMs: Long = 3_000) {
+    val deadline = System.nanoTime() + timeoutMs * 1_000_000
+    synchronized(closingPlayers) { closingPlayers.toList() }.forEach { thread ->
+        val left = (deadline - System.nanoTime()) / 1_000_000
+        if (left > 0) thread.join(left)
+    }
+}
+
+private val primeLock = Any()
+
+/**
+ * Opens a silent 5.1 output for a moment. On the Fire TV Stick 4K Max, VLC played stereo until the built-in player had played something (that player's
+ * output switches the TV or soundbar into surround), after which VLC's surround worked. Doing the same briefly before VLC starts has the same effect.
+ *
+ * It is done before every video, not once per run of the app: the TV or soundbar can fall back to stereo in between (it slept, or something
+ * else played), and VLC then stayed in stereo until the app was restarted. Blocks for a few hundred milliseconds; call off the main thread.
+ */
+fun primeSurroundOutput() = synchronized(primeLock) {
     var track: AudioTrack? = null
     try {
         val format = AudioFormat.Builder()

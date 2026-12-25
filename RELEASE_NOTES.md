@@ -19,6 +19,7 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
 - Continue Watching tells you exactly where you are, down to the minutes left.
+- Surround sound that stays: 5.1 now wakes up for every video in the VLC player, with no more restarting the app.
 - Pressing a direction on the remote can no longer close the app when focus has nowhere to go.
 - Fewer crashes and freezes on TVs with little memory: Home uses far less memory, and sign-in and the streaming tiles are fixed.
 

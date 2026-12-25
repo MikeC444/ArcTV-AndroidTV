@@ -289,12 +289,11 @@ fun VlcPlaybackContent(
             if (mediaPlayer.length > 0) onReportProgress(mediaPlayer.time, mediaPlayer.length, false)
             health.finish()
             mediaPlayer.detachViews()
-            // Stopping and releasing can block, so not on the main thread.
-            Thread {
+            closeVlcPlayer {
                 mediaPlayer.stop()
                 mediaPlayer.release()
                 libVlc.release()
-            }.start()
+            }
         }
     }
 
@@ -314,8 +313,11 @@ fun VlcPlaybackContent(
 
     LaunchedEffect(viewReady) {
         if (viewReady) {
-            // First wake the TV's surround output (see primeSurroundOutput); it is a no-op after the first playback.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { primeSurroundOutput() }
+            // First let the video before this one let go of the sound output, and wake the TV's surround output (see primeSurroundOutput).
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                awaitClosedVlcPlayers()
+                primeSurroundOutput()
+            }
             loadMedia()
         }
     }
