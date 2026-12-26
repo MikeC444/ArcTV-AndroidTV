@@ -113,6 +113,14 @@ abstract class RemotePage {
         assertTrue("$label $at", at.top.value >= 12f && at.bottom.value <= 528f && at.left.value >= 40f && at.right.value <= 920f)
     }
 
+    /** The page as it is at this moment, also in the middle of a movement. Two pixels to a dp. */
+    protected fun picture(): Bitmap {
+        val page = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { page.invalidate(); page.draw(Canvas(bitmap)) }
+        return bitmap
+    }
+
     protected fun save(name: String) {
         val base = System.getProperty("screenshot.out") ?: return
         val looper = shadowOf(Looper.getMainLooper())

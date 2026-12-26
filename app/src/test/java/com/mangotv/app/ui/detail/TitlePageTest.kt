@@ -198,7 +198,7 @@ class TitlePageTest {
     /** All of what the remote is on can be seen: under the top bar, and above the foot of the screen. */
     private fun inSight() {
         val at = rule.onNode(isFocused()).getUnclippedBoundsInRoot()
-        assertTrue("${focused()} $at", at.top.value >= 60f && at.bottom.value <= 532f && at.left.value >= 48f && at.right.value <= 912f)
+        assertTrue("${focused()} $at", at.top.value >= 60f && at.bottom.value <= 532f && at.left.value >= 28f && at.right.value <= 912f)
     }
 
     private fun save(name: String) {

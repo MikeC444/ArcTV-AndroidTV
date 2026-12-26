@@ -101,6 +101,9 @@ internal val HeroTextShadow = Shadow(
 private val HeroCorner = 18.dp
 private val HeroShape = RoundedCornerShape(HeroCorner)
 
+/** More than the white ring around a button takes up outside it. */
+private val RingRoom = 8.dp
+
 private const val HERO_FIRST_IMAGES = 4
 private const val HERO_REST_DELAY_MS = 2_500L
 
@@ -252,7 +255,7 @@ fun HeroSection(
                             contentDescription = item.title,
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomStart,
-                            modifier = Modifier.size(width = 300.dp, height = 84.dp)
+                            modifier = Modifier.size(width = 340.dp, height = 96.dp)
                         )
                     } else {
                         Text(
@@ -279,15 +282,23 @@ fun HeroSection(
             // above it then glides up. Its height is only read while laying out, so nothing is recomposed on the way.
             Column(
                 modifier = Modifier
+                    // What fades is cut off at its own edges until it is all there, and the ring around a button is outside them: so it is [RingRoom] larger at the sides
+                    // and the foot than the place it takes up
+                    .layout { measurable, constraints ->
+                        val ring = RingRoom.roundToPx()
+                        val child = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + ring * 2, minHeight = 0, maxHeight = Constraints.Infinity))
+                        layout(child.width - ring * 2, child.height - ring) { child.place(-ring, 0) }
+                    }
                     .graphicsLayer {
                         alpha = openness.value
                         clip = openness.value < 1f // never while open: a focused button is a little larger than its place
                     }
                     .layout { measurable, constraints ->
-                        val child = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                        val ring = RingRoom.roundToPx()
+                        val child = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth - ring * 2, minHeight = 0, maxHeight = Constraints.Infinity))
                         val room = (child.height * openness.value).roundToInt()
                         // Folded away upwards, not downwards: hanging below the card, the unseen Play button was what the remote's DOWN found from the tiles
-                        layout(child.width, room) { child.place(0, room - child.height) }
+                        layout(child.width + ring * 2, room + ring) { child.place(ring, room - child.height) }
                     }
             ) {
             if (current.description.isNotBlank()) {

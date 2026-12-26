@@ -142,8 +142,9 @@ data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
     val tileWidth = ((inner - PanelGap * (TILES_ACROSS - 1)) / TILES_ACROSS).coerceAtLeast(1.dp)
     val tileHeight = tileWidth * 0.58f
 
-    /** The featured card: as tall as leaves the streaming tiles showing at the bottom of the screen, logos and all. */
-    val cardHeight = (screenHeight - MangoDimens.NavBarHeight - CardGap - tileHeight * 0.94f).coerceAtLeast(200.dp)
+    /** The featured card: wider than the rows (its writing starts where they do), and as tall as leaves the top of the next row showing at the bottom of the screen. */
+    val cardWidth = (rowWidth - CardEdge * 2).coerceAtLeast(1.dp)
+    val cardHeight = (screenHeight - MangoDimens.NavBarHeight - CardGap - NextRowShows).coerceAtLeast(200.dp)
 
     /** Whether a row of [count] posters fits on the screen even with one of them open: it then stays still. */
     fun fits(count: Int): Boolean = (panelWidth + PanelGap) * (count - 1) + openWidth <= inner
@@ -151,6 +152,12 @@ data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
     companion object {
         /** Between the featured card and the tiles. */
         val CardGap = 16.dp
+
+        /** Between the featured card and the sides of the screen. */
+        val CardEdge = 26.dp
+
+        /** How much of the row under the featured card is on the screen with it. */
+        val NextRowShows = 24.dp
     }
 }
 

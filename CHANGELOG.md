@@ -6668,3 +6668,22 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** none in released code beyond the one fixed below.
 
 **Issues fixed:** something that had the focus from its very first moment (the only item of a page that just opened) could show no outline.
+
+## Post-Milestone-209 -- TV: fixes from the first try of the new design
+
+**Status:** Done on a branch, built and unit-tested; not merged and not checked again on the device it was tried on.
+
+**Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
+
+**Changes:**
+- Home's featured card is wider (26 dp from the sides instead of 56; its writing now starts where the rows do) and taller. Of the row under it only the top shows, so the streaming tiles are one press away instead of in full view. Its logo is a little larger.
+- A title's page: the left column is 30 dp from the side instead of 56, and the picture or episodes have the room.
+- Movies, TV Shows and My List: a poster's name and facts rise from behind its lower edge. They were meant to fade in, but the animation was made with its end value and so never ran.
+- Prime Video's page: the large picture has a white outline while the remote is on Play or More info.
+- Apple TV+'s page: the large pictures go on by themselves every 3 seconds, also with the remote on them; 7 seconds after a press, and not while a title's menu is open. OK opens the one that is in the middle at that moment. The page's light only follows the ones that were chosen, as following each would redraw the whole screen all the time.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: pictures taken half way through a movement, which check that the outline of a profile's card and the ring around Play are whole; both failed before the fix. Also new: the poster's name rising, Apple's pictures going on, the way down from them (it failed before the fix too), and Home without streaming tiles. The test that wanted the tiles in full view under the card now asks for their top, and the title page's test allows for the new side margin.
+
+**Issues discovered:** a debug build calls itself 0.1.0, so the server does not list the Streaming Catalogs addon to it (0.7.0 and up) and Home has no streaming tiles, unless the account is a developer's. A release is not affected.
+
+**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading.

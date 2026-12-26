@@ -216,11 +216,13 @@ private fun CardSurface(width: Dp, color: Color, dimmed: Boolean, requester: Foc
     val strength = animateFloatAsState(if (dimmed) 0.7f else 1f, tween(220), label = "profileCardDim")
     TvFocusSurface(
         onClick = onClick,
-        modifier = modifier.size(width, width * CARD_SHAPE).graphicsLayer { alpha = strength.value }.semantics { contentDescription = name },
-        shape = RoundedCornerShape(16.dp), backgroundColor = color,
-        borderColor = Color.White, borderWidth = 3.dp, focusedScale = 1.05f, focusedElevation = 0f, focusRequester = requester, bringIntoViewOnFocus = false,
-        content = content
-    )
+        modifier = modifier.size(width, width * CARD_SHAPE).semantics { contentDescription = name },
+        shape = RoundedCornerShape(16.dp),
+        borderColor = Color.White, borderWidth = 3.dp, focusedScale = 1.05f, focusedElevation = 0f, focusRequester = requester, bringIntoViewOnFocus = false
+    ) {
+        // Only what is on the card is dimmed, not the card itself: while something is see-through it is cut off at its own edges, and the larger card's outline is outside them
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = strength.value }.background(color), content = content)
+    }
 }
 
 /** What is on a profile's card: its picture, and its name on a darker foot. Also the card in the add and edit window, which shows what the profile will look like. */

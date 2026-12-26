@@ -42,10 +42,10 @@ fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
     if (isOriginalLayout()) return OriginalHomeSkeleton(modifier)
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(MangoBackground).clipToBounds()) {
         val sizes = HomeSizes(rowWidth = maxWidth, screenHeight = maxHeight)
-        Column(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, top = MangoDimens.NavBarHeight)) {
-            ShimmerBox(Modifier.width(sizes.inner).height(sizes.cardHeight), RoundedCornerShape(18.dp))
+        Column(Modifier.padding(top = MangoDimens.NavBarHeight)) {
+            ShimmerBox(Modifier.padding(start = HomeSizes.CardEdge).width(sizes.cardWidth).height(sizes.cardHeight), RoundedCornerShape(18.dp))
             Spacer(Modifier.height(HomeSizes.CardGap))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(6) { ShimmerBox(Modifier.width(sizes.tileWidth).height(sizes.tileHeight)) }
             }
         }

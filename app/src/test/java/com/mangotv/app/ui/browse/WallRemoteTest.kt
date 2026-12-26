@@ -207,6 +207,21 @@ class WallRemoteTest {
     }
 
     @Test
+    fun `a poster's name rises from its lower edge when the remote comes to it`() {
+        show()
+        press(Key.DirectionDown, 2)
+        press(Key.DirectionRight, settle = 16)
+        val on = ArrayList<Float>()
+        repeat(40) {
+            settle(16)
+            val at = rule.onAllNodes(hasText(" \u2022 ", substring = true) and !hasText("\u2B50", substring = true), useUnmergedTree = true).fetchSemanticsNodes().map { it.positionInRoot }
+            on += at.filter { it.x > 200f }.minOfOrNull { it.y } ?: return@repeat
+        }
+        assertTrue("it moved: $on", on.size > 15 && on.first() - on.last() > 40f)
+        assertTrue("and only ever up: $on", on.zipWithNext().all { (before, after) -> after <= before + 0.5f })
+    }
+
+    @Test
     fun `left and right stop at the ends, and a short last row is reached from any column`() {
         show()
         press(Key.DirectionDown, 2)

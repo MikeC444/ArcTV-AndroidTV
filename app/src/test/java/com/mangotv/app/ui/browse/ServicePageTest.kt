@@ -250,6 +250,7 @@ class ServicePageTest {
     private fun on(label: String) = hasText(label) or hasContentDescription(label)
     private fun focusIsOn(label: String) = rule.onNode(isFocused() and (on(label) or hasAnyDescendant(on(label))), useUnmergedTree = true)
         .assertExists("focus is not on $label but on ${rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}")
+    private fun focusedName() = rule.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
     private fun exists(label: String) = rule.onAllNodes(on(label), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun save(name: String) {
@@ -391,6 +392,7 @@ class ServicePageTest {
         focusIsOn("Play")
         settle(9000)
         assertEquals("it stays once the remote is there", before, selected())
+        save("s-prime-play")
         press(Key.DirectionRight)
         focusIsOn("More info")
         press(Key.DirectionRight)
@@ -421,19 +423,66 @@ class ServicePageTest {
         show("apple", "Apple TV+")
         val titles = if (folder == null) List(8) { "originals T1-$it" } else json.decodeFromString(GroupTitlesResponse.serializer(), File(folder, "apple-originals-TV_SHOW.json").readText()).items.take(8).map { it.title }
         press(Key.DirectionDown)
-        focusIsOn(titles[0])
-        save("s-apple")
+        val at = titles.indexOf(focusedName()) // it has gone on by itself since the page came
+        assertTrue(focusedName(), at >= 0)
+        if (folder != null) return save("s-apple")
         press(Key.DirectionLeft)
-        focusIsOn(titles[7])
+        focusIsOn(titles[(at + 7) % 8])
         press(Key.DirectionRight, 2)
-        focusIsOn(titles[1])
+        focusIsOn(titles[(at + 1) % 8])
         leaveAndReturn()
-        focusIsOn(titles[1])
+        focusIsOn(titles[(at + 1) % 8])
         press(Key.DirectionRight, 8)
-        focusIsOn(titles[1])
+        focusIsOn(titles[(at + 1) % 8])
         press(Key.DirectionDown)
         focusIsOn(first)
         save("s-apple-wall")
+    }
+
+    @Test
+    fun `Apple - down from the pictures the page goes up in one movement, and not back`() {
+        show("apple", "Apple TV+")
+        press(Key.DirectionDown)
+        fun heading() = rule.onAllNodes(hasText("Everything on Apple TV+")).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        val on = ArrayList<Float?>()
+        repeat(80) {
+            settle(16)
+            on += heading()
+        }
+        focusIsOn(first)
+        assertTrue("the heading is always there: $on", on.none { it == null })
+        assertTrue("only ever up: $on", on.filterNotNull().zipWithNext().all { (before, after) -> after <= before + 0.5f })
+        assertTrue("and not all at once: $on", on.filterNotNull().zipWithNext().all { (before, after) -> before - after < 400f })
+    }
+
+    @Test
+    fun `Apple - the pictures go on by themselves, and wait longer after a press`() {
+        show("apple", "Apple TV+")
+        val titles = List(8) { "originals T1-$it" }
+        if (folder != null) return
+        press(Key.DirectionDown)
+        do press(Key.DirectionRight) while (focusedName() != titles[0])
+        settle(5000)
+        focusIsOn(titles[0])
+        settle(3000)
+        focusIsOn(titles[1])
+        settle(3100)
+        focusIsOn(titles[2])
+        rule.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        settle(700)
+        rule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        settle()
+        assertTrue("its menu is open", menu.target != null)
+        settle(9000)
+        assertEquals("it waits under its menu", titles[2], menu.target?.title)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        focusIsOn(titles[2])
+        settle(3100)
+        focusIsOn(titles[3])
+        press(Key.DirectionCenter)
+        assertTrue(opened.last(), opened.last().startsWith("detail/"))
     }
 
     @Test

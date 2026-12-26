@@ -1,6 +1,8 @@
 package com.mangotv.app.ui.browse
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -206,22 +208,22 @@ fun WallPage(
     /** The remote is, or was before a title was opened, in the band. */
     val inBand = rememberSaveable { mutableStateOf(false) }
 
-    suspend fun toPoster(index: Int) {
-        val i = index.coerceIn(0, (now.size - 1).coerceAtLeast(0))
-        asked = i
-        val at = i / WALL_ACROSS + heading.value + 1
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == at }) listState.scrollToItem(at)
-        repeat(4) {
-            withFrameNanos { }
-            if (runCatching { posterFocus.requestFocus() }.isSuccess) return
-        }
-    }
-    /** The page is on its way up (see [row]): the remote is put there as soon as that part of it is in sight. */
+    /** The page may be on its way (see [row]): the remote is put there as soon as that part of it is in sight. */
     suspend fun land(requester: FocusRequester) {
         repeat(60) {
             withFrameNanos { }
             if (runCatching { requester.requestFocus() }.isSuccess) return
         }
+    }
+    suspend fun toPoster(index: Int) {
+        val i = index.coerceIn(0, (now.size - 1).coerceAtLeast(0))
+        asked = i
+        val at = i / WALL_ACROSS
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == at + heading.value + 1 }) {
+            // Under a tall band the first posters are not in sight yet. The page goes to where it will rest: jumping to the poster itself took it too far, and it came back down
+            if (row != at) row = at else listState.scrollToItem(at + heading.value + 1)
+        }
+        land(posterFocus)
     }
     fun spot(): Int = if (spotKey.value != listKey) 0 else now.indexOfFirst { it.id == spotId.value }.takeIf { it >= 0 } ?: spotIndex.intValue
     fun toHead(requester: FocusRequester) {
@@ -551,7 +553,7 @@ private fun WallPoster(content: Content, width: Dp, onClick: () -> Unit, modifie
         ) {
             Text(content.title, color = TextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(12.dp))
         }
-        if (open || rested) Facts(content, open, rested, Modifier.align(Alignment.BottomStart))
+        if (open || rested) Facts(content, open, rested)
         if (content.watched) {
             Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(20.dp).background(WatchedGreen, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(13.dp))
@@ -562,22 +564,29 @@ private fun WallPoster(content: Content, width: Dp, onClick: () -> Unit, modifie
     }
 }
 
+private const val RISE_MS = 340
+private val RiseEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val FactsShade = Brush.verticalGradient(0f to Color.Transparent, 0.42f to Color(0xE6060609), 1f to Color(0xF5060609))
 
-/** The poster's name and facts at its foot, faded in while [shown]. What the catalogue leaves out is looked up once [lookUp]. */
+/** The poster's name and facts at its foot: while [shown] they rise from behind its lower edge, on a shade that fades in. What the catalogue leaves out is looked up once [lookUp]. */
 @Composable
-private fun Facts(content: Content, shown: Boolean, lookUp: Boolean, modifier: Modifier) {
-    val alpha = animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "wallFacts")
+private fun BoxScope.Facts(content: Content, shown: Boolean, lookUp: Boolean) {
+    // It starts at nothing: this is only made once it is to be shown
+    val risen = remember { Animatable(0f) }
+    LaunchedEffect(shown) { risen.animateTo(if (shown) 1f else 0f, if (shown) tween(RISE_MS, easing = RiseEasing) else tween(200)) }
     val details by rememberPanelDetails(content, enabled = lookUp)
-    val there by remember { derivedStateOf { alpha.value > 0f } }
+    val there by remember { derivedStateOf { risen.value > 0f } }
     if (!shown && !there) return
     val (first, second) = wallFacts(content, details)
-    Column(modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha.value }.background(FactsShade).padding(start = 11.dp, end = 9.dp, top = 58.dp, bottom = 11.dp)) {
-        Text(content.title, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 17.sp), fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(2.dp))
-        val line = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 16.sp)
-        Text(first, color = Color.White.copy(alpha = 0.9f), style = line, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        // its line is kept free until it is known that there is nothing for it, so the name does not jump
-        if (second.isNotEmpty() || details == null) Text(second, color = Color.White.copy(alpha = 0.9f), style = line, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = risen.value }.background(FactsShade))
+        Column(Modifier.fillMaxWidth().padding(top = 58.dp).graphicsLayer { translationY = (1f - risen.value) * size.height }.padding(start = 11.dp, end = 9.dp, bottom = 11.dp)) {
+            Text(content.title, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 17.sp), fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            val line = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp, lineHeight = 16.sp)
+            Text(first, color = Color.White.copy(alpha = 0.9f), style = line, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // its line is kept free until it is known that there is nothing for it, so the name does not jump
+            if (second.isNotEmpty() || details == null) Text(second, color = Color.White.copy(alpha = 0.9f), style = line, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

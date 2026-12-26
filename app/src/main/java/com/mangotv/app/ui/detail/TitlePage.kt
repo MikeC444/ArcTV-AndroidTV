@@ -89,7 +89,8 @@ import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoMotion
 import kotlinx.coroutines.launch
 
-/** The column at the left, and what is between it and the rest. */
+/** The column at the left: how far from the side of the screen (closer than other pages' content), how wide, and what is between it and the rest. */
+private val SideStart = 30.dp
 private val SideWidth = 250.dp
 private val SideGap = 30.dp
 
@@ -293,7 +294,7 @@ internal fun TitlePage(
         onNavigate = onNavigate,
         scrolled = { side.value > 0 || list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
     ) {
-        val paneWidth = maxWidth - MangoDimens.ScreenPaddingHorizontal * 2 - SideWidth - SideGap
+        val paneWidth = maxWidth - SideStart - MangoDimens.ScreenPaddingHorizontal - SideWidth - SideGap
         val tileHeight = (paneWidth - TileGap * (TILES_ACROSS - 1)) / TILES_ACROSS * 9 / 16
         // Everything is moved by the page alone
         CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
@@ -327,7 +328,7 @@ internal fun TitlePage(
                 },
                 onUp = { runCatching { nav.requestFocus() } },
                 onRight = { go(entry()) },
-                modifier = Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal).width(SideWidth).fillMaxHeight()
+                modifier = Modifier.padding(start = SideStart).width(SideWidth).fillMaxHeight()
             )
             // (it goes on to the edge of the screen, so a long line of seasons is not cut off before it)
             LazyColumn(
@@ -490,7 +491,7 @@ internal fun TitlePageSkeleton(preview: Content?, onNavigate: (String) -> Unit) 
     TitleFrame(preview ?: Content("", ContentType.MOVIE, "", "", null, null), nav, null, onNavigate, { false }) {
         @Composable
         fun grey(width: Float, height: Dp, top: Dp, corner: Dp = 5.dp) = Box(Modifier.padding(top = top).fillMaxWidth(width).height(height).background(Color.White.copy(alpha = 0.09f), RoundedCornerShape(corner)))
-        Column(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, top = MangoDimens.NavBarHeight).width(SideWidth)) {
+        Column(Modifier.padding(start = SideStart, top = MangoDimens.NavBarHeight).width(SideWidth)) {
             if (preview != null) TitleName(preview) else grey(0.7f, TitleNameHeight, 0.dp)
             grey(0.8f, 13.dp, 12.dp)
             grey(0.55f, 13.dp, 7.dp)
@@ -499,7 +500,7 @@ internal fun TitlePageSkeleton(preview: Content?, onNavigate: (String) -> Unit) 
         }
         Box(
             Modifier.align(Alignment.TopEnd).padding(top = MangoDimens.NavBarHeight, end = MangoDimens.ScreenPaddingHorizontal)
-                .width(maxWidth - MangoDimens.ScreenPaddingHorizontal * 2 - SideWidth - SideGap).height(290.dp).background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(PictureCorner))
+                .width(maxWidth - SideStart - MangoDimens.ScreenPaddingHorizontal - SideWidth - SideGap).height(290.dp).background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(PictureCorner))
         )
     }
 }

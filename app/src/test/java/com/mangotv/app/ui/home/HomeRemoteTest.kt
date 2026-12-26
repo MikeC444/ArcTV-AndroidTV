@@ -118,14 +118,14 @@ class HomeRemoteTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         // the featured card changes title for ever: the clock only moves when it is told to
         rule.mainClock.autoAdvance = false
-        val tiles = streamingTilesSection(listOf("netflix", "disney", "prime", "max", "apple", "paramount", "hulu", "peacock").take(services), HomeRowPreferences())!!
+        val tiles = streamingTilesSection(listOf("netflix", "disney", "prime", "max", "apple", "paramount", "hulu", "peacock").take(services), HomeRowPreferences())
         rule.setContent {
             val input = LocalInputModeManager.current
             LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
             if (input.inputMode == InputMode.Keyboard) MangoTvTheme { CompositionLocalProvider(LocalCardActionsMenu provides menu) {
                 Box(Modifier.fillMaxSize().background(MangoBackground)) {
                     HomeContent(
-                        state = HomeUiState.Success(hero, listOf(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).let { if (original) originalOrder(it) else it }, heroPending),
+                        state = HomeUiState.Success(hero, listOfNotNull(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).let { if (original) originalOrder(it) else it }, heroPending),
                         onNavigate = {}, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
                         trailers = HomeTrailers(null, autoplay = true, sound = true, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
                         original = original
@@ -234,15 +234,55 @@ class HomeRemoteTest {
     }
 
     @Test
-    fun `the streaming tiles show at the bottom of the screen under the card`() {
+    fun `the top of the next row shows at the bottom of the screen under the card`() {
         val sizes = HomeSizes(960.dp, 540.dp)
         val tilesTop = MangoDimens.NavBarHeight + sizes.cardHeight + HomeSizes.CardGap
-        assertTrue("the logo in the middle of a tile is in view", tilesTop + sizes.tileHeight * 0.8f < 540.dp)
+        assertTrue("there is more below, and it can be seen", tilesTop <= 520.dp)
+        assertTrue("the card is wider than the rows, and clear of the edges of the screen", sizes.cardWidth > sizes.inner && sizes.cardWidth <= 960.dp - 48.dp)
         assertTrue("a short row never has to move", sizes.fits(3))
         assertTrue("a long one does", !sizes.fits(6))
         showHome()
         assertTrue(shown(hasContentDescription("Netflix")))
         assertTrue(rule.onAllNodesWithText("Streaming services").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `the ring around Play is whole while the card is still opening`() {
+        showHome()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        var seen = 0
+        for (step in 1..14) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(32)
+            if (!shown(isFocused() and (hasText("Play") or hasContentDescription("Play") or hasAnyDescendant(hasText("Play"))))) continue
+            val page = rule.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { page.invalidate(); page.draw(Canvas(bitmap)) }
+            val play = onFocused().getUnclippedBoundsInRoot()
+            fun light(x: Float, y: Float) = android.graphics.Color.luminance(bitmap.getPixel((x * 2).toInt(), (y * 2).toInt()))
+            val button = light((play.left.value + play.right.value) / 2, play.bottom.value - 6f)
+            // As bright as the button itself (it all fades in together): it was cut off here until the card was open
+            val under = (3..14).maxOf { light((play.left.value + play.right.value) / 2, play.bottom.value + it * 0.5f) }
+            val beside = (3..14).maxOf { light(play.left.value - it * 0.5f, (play.top.value + play.bottom.value) / 2) }
+            if (button < 0.75f) continue // the ring itself is still coming
+            seen++
+            assertTrue("step $step: the button $button, the ring under it $under and beside it $beside", under > button - 0.2f && beside > button - 0.2f)
+        }
+        assertTrue("looked at while it opened: $seen", seen >= 5)
+    }
+
+    @Test
+    fun `without streaming tiles the first row is right under the card`() {
+        showHome(services = 0)
+        press(Key.DirectionDown)
+        save("1b-no-tiles")
+        focusIsOn("Play")
+        press(Key.DirectionDown)
+        settle()
+        assertTrue(shown(isFocused()))
+        press(Key.DirectionUp)
+        settle()
+        focusIsOn("Play")
     }
 
     @Test

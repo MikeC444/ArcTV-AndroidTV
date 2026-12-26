@@ -426,7 +426,7 @@ fun HomeContent(
                         !hasHero && state.heroPending -> ShimmerBox(
                             // Its place is kept while the addons are still answering, so the rows do not jump down when it arrives
                             if (original) Modifier.fillMaxWidth().height(sizes.screenHeight * 0.82f)
-                            else Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap).size(sizes.inner, sizes.cardHeight),
+                            else Modifier.padding(start = HomeSizes.CardEdge, bottom = HomeSizes.CardGap).size(sizes.cardWidth, sizes.cardHeight),
                             shape = RoundedCornerShape(if (original) 0.dp else 18.dp)
                         )
                         // no title to feature: the rows start under the bar (the list's own padding leaves its room in the modern layout)
@@ -448,13 +448,13 @@ fun HomeContent(
                         }
                         else -> HeroSection(
                             items = state.heroItems,
-                            width = sizes.inner,
+                            width = sizes.cardWidth,
                             height = sizes.cardHeight,
                             playFocusRequester = playFocusRequester,
                             onPlay = onPlay,
                             onAddToList = onToggleMyList,
                             onMoreInfo = ::navigateToContent,
-                            modifier = Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap),
+                            modifier = Modifier.padding(start = HomeSizes.CardEdge, bottom = HomeSizes.CardGap),
                             findTrailer = trailers.find,
                             navUpFocusRequester = homeNavFocusRequester,
                             onNavigateUpPastHero = onUpFromHero,

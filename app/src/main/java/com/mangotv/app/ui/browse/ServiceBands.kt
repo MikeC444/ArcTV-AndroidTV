@@ -1,6 +1,8 @@
 package com.mangotv.app.ui.browse
 
 import android.text.format.DateFormat
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -109,6 +111,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 private val Gap = 9.dp
@@ -119,6 +122,9 @@ private val Night = Color(0xFF15151A)
 /** A picture is shown from a little above its middle: faces are there. */
 private val UpperPart = BiasAlignment(0f, -0.4f)
 private const val SPOTLIGHT_MS = 8000L
+/** The carousel goes on this long after it last did; after a press it waits longer, so nothing changes under someone who is choosing. */
+private const val CAROUSEL_MS = 3000L
+private const val CAROUSEL_USED_MS = 7000L
 private const val SETTLED_MS = 140L
 
 /** Wide pictures of a title, the best first; [small] is enough for a card in a row. */
@@ -401,8 +407,17 @@ private fun Spotlight(items: List<Content>, onOpen: (Content) -> Unit, onPlay: (
         door.onFocus(picture)
     }
     fun Modifier.at(place: Int) = if (place == spot) focusRequester(door.spot) else this
+    // The large picture has the outline the ones in the list have, while the remote is on one of its buttons
+    var onButtons by remember { mutableStateOf(false) }
+    val outline = animateFloatAsState(if (onButtons) 1f else 0f, tween(140), label = "spotlightOutline")
     Row(Modifier.fillMaxWidth().padding(horizontal = Side).height(SpotlightHeight).sidewaysStaysInside(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        Box(Modifier.weight(3.15f).fillMaxHeight().clip(RoundedCornerShape(Corner)).background(Night)) {
+        Box(
+            Modifier.weight(3.15f).fillMaxHeight().clip(RoundedCornerShape(Corner)).background(Night).drawWithContent {
+                drawContent()
+                val line = 3.dp.toPx()
+                drawRoundRect(Color.White, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(Corner.toPx() - line / 2), Stroke(line), alpha = outline.value)
+            }
+        ) {
             Crossfade(content, animationSpec = tween(450), label = "spotlight") { shownNow ->
                 Box(Modifier.fillMaxSize()) {
                     FirstPicture(remember(shownNow) { wide(shownNow) }, shownNow.title, Modifier.fillMaxSize(), ContentScale.Crop, UpperPart, opaque = true)
@@ -416,7 +431,7 @@ private fun Spotlight(items: List<Content>, onOpen: (Content) -> Unit, onPlay: (
                     }
                 }
             }
-            Row(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 22.dp).upDown(up = up), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 22.dp).onHasFocus { onButtons = it }.upDown(up = up), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // the remote's place is told by the row around the buttons, as they are the featured card's own
                 val picture = remember(content) { wide(content).firstOrNull { it != null } }
                 Box(Modifier.focusRequester(play).at(PLAY).onHasFocus { if (it) focus(PLAY, picture) else door.onLeave(picture) }) { HeroPlayButton(onClick = { onPlay(items[at]) }) }
@@ -463,7 +478,7 @@ private const val PLAY = 0
 private const val INFO = 1
 private const val FIRST = 2
 
-/** Very large pictures, one in the middle and the next ones looking in at the sides, around and around. Left and right turn it under the remote's edge, which stays where it is. */
+/** Very large pictures, one in the middle and the next ones looking in at the sides, around and around. Left and right turn it under the remote's edge, which stays where it is, and it goes on by itself. */
 @Composable
 private fun Carousel(items: List<Content>, onOpen: (Content) -> Unit, up: (() -> Unit)?, door: BandDoor) {
     val count = items.size
@@ -475,7 +490,18 @@ private fun Carousel(items: List<Content>, onOpen: (Content) -> Unit, up: (() ->
     val menu = LocalCardActionsMenu.current
     val place = remember { CardPlace(CarouselCorner) }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(picture, focused) { if (focused) door.onFocus(picture) }
+    /** How often a press turned it, and whether the last turn was one. */
+    var presses by remember { mutableIntStateOf(0) }
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(turn, focused, menu.target != null) {
+        if (count < 2 || menu.target != null) return@LaunchedEffect
+        delay(if (pressed) CAROUSEL_USED_MS else CAROUSEL_MS)
+        pressed = false
+        turn++
+    }
+    // The page takes the colours of what was chosen, not of each that comes by: that would redraw the whole screen all the time
+    val lit = remember(focused, presses) { picture }
+    LaunchedEffect(lit, focused) { if (focused) door.onFocus(lit) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth * 0.615f
         val step = width + 14.dp
@@ -484,18 +510,23 @@ private fun Carousel(items: List<Content>, onOpen: (Content) -> Unit, up: (() ->
             Box(Modifier.fillMaxWidth().height(CarouselHeight), contentAlignment = Alignment.Center) {
                 for (slot in inSight) key(slot) { Slide(items[Math.floorMod(slot, count)], Modifier.size(width, CarouselHeight).graphicsLayer { translationX = (slot - moved.value) * step.toPx() }) { abs(slot - moved.value) } }
                 TvFocusSurface(
-                    onClick = { onOpen(content) },
+                    // (just as it goes on by itself, the one that is still in the middle)
+                    onClick = { onOpen(if (pressed) content else items[Math.floorMod(moved.value.roundToInt(), count)]) },
                     onLongClick = { menu.open(content, place) },
                     onLongClickKeyReleased = { menu.armFocus(it) },
                     modifier = Modifier.size(width, CarouselHeight).cardPlace(place).upDown(up = up).onPreviewKeyEvent { event ->
                         val by = if (event.key == Key.DirectionLeft) -1 else if (event.key == Key.DirectionRight) 1 else return@onPreviewKeyEvent false
-                        if (event.type == KeyEventType.KeyDown) turn += by
+                        if (event.type == KeyEventType.KeyDown) {
+                            turn += by
+                            presses++
+                            pressed = true
+                        }
                         true
                     }.semantics { contentDescription = content.title },
                     shape = RoundedCornerShape(CarouselCorner), borderColor = Color.White, borderWidth = 3.5.dp, focusedScale = 1f, focusedElevation = 0f, focusRequester = door.spot, bringIntoViewOnFocus = false,
                     onFocusChanged = {
                         focused = it
-                        if (!it) door.onLeave(picture)
+                        if (!it) door.onLeave(lit)
                     }
                 ) {}
             }

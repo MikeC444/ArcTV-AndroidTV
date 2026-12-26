@@ -4,6 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.mangotv.app.data.profile.KIND_ADULT
 import com.mangotv.app.data.profile.KIND_KIDS
 import com.mangotv.app.data.profile.Profile
@@ -59,6 +66,29 @@ class ProfilesPageTest : RemotePage() {
         focusIsOn("Add profile")
         press(Key.DirectionCenter)
         assertEquals(listOf("Robin", "Sam", "add"), pressed)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the outline is whole from the first moment, while the card is still lighting up`() {
+        open()
+        for (millis in listOf(120L, 60L)) {
+            press(Key.DirectionLeft, 5)
+            val card = rule.onNode(hasContentDescription("Alex, locked with a PIN")).getUnclippedBoundsInRoot()
+            rule.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(Key.DirectionRight) }
+            settle(millis)
+            val page = picture()
+            // the card with the remote is larger than its place: its outline is outside it at every side
+            fun white(x: Float, y: Float) = android.graphics.Color.luminance(page.getPixel((x * 2).toInt(), (y * 2).toInt())) > 0.5f
+            fun near(edge: Float, at: (Float) -> Boolean) = (1..8).any { at(edge + it * 0.5f) }
+            val middle = (card.left.value + card.right.value) / 2
+            val half = (card.top.value + card.bottom.value) / 2
+            assertTrue("left, after $millis", near(card.left.value - 4.5f) { white(it, half) })
+            assertTrue("right, after $millis", near(card.right.value) { white(it, half) })
+            assertTrue("top, after $millis", near(card.top.value - 4.5f) { white(middle, it) })
+            assertTrue("bottom, after $millis", near(card.bottom.value) { white(middle, it) })
+            settle()
+        }
     }
 
     @Test
