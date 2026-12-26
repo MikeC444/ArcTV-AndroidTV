@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,6 +21,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
@@ -40,6 +43,7 @@ import com.mangotv.app.data.profile.ActiveProfile
 import com.mangotv.app.data.profile.needsProfilePicker
 import com.mangotv.app.data.profile.visibleProfiles
 import com.mangotv.app.data.trailer.LocalTrailerPlayer
+import com.mangotv.app.data.trailer.TrailerBox
 import com.mangotv.app.data.trailer.TrailerPlayer
 import com.mangotv.app.ui.profiles.ProfilesScreen
 import com.mangotv.app.ui.auth.AuthGateScreen
@@ -133,6 +137,12 @@ fun MangoNavHost() {
         LocalCardActionsMenu provides cardActionsMenuState
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+        // Under the pages, and next to nothing of it shows: a trailer waits here on its way from Home to the film's page
+        AndroidView(
+            factory = { TrailerBox(it).also { box -> trailerPlayer.wings = box } },
+            onRelease = { if (trailerPlayer.wings === it) trailerPlayer.wings = null },
+            modifier = Modifier.size(1.dp)
+        )
         val navController = rememberNavController()
 
         // NavHost registers its OWN back-press handling internally (it's

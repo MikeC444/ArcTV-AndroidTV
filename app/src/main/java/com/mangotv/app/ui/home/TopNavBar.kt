@@ -220,12 +220,10 @@ fun TopNavBar(
             )
             return@Row
         }
-        // The same on every page: who is watching at the left, the links in the middle of the screen (search first, as an icon) and the logo at the right.
+        // The same on every page: the logo at the left, the links in the middle of the screen (search first, as an icon) and who is watching at the right.
         // The two side boxes share the spare width equally, which is what keeps the links centred. The logo is not focusable.
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (activeProfile != null) {
-                ProfileNavButton(avatar = activeProfile.avatar, name = activeProfile.name, onClick = { onItemClick(PROFILES_NAV_LABEL) }, focusDown = contentFocusRequester)
-            }
+            ArcLogo(fontSize = 22.sp)
         }
         NavLinks(
             labels = navBarOrder(navItems),
@@ -235,7 +233,9 @@ fun TopNavBar(
             onItemClick = onItemClick
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            ArcLogo(fontSize = 22.sp)
+            if (activeProfile != null) {
+                ProfileNavButton(avatar = activeProfile.avatar, name = activeProfile.name, onClick = { onItemClick(PROFILES_NAV_LABEL) }, focusDown = contentFocusRequester)
+            }
         }
     }
 }
@@ -354,7 +354,7 @@ private fun NavItem(label: String, onClick: () -> Unit, modifier: Modifier, onFo
     }
 }
 
-/** Who is watching, at the left of the bar: pressing it opens "Who's watching?". */
+/** Who is watching, at the right of the bar: pressing it opens "Who's watching?". */
 @Composable
 private fun ProfileNavButton(avatar: String, name: String, onClick: () -> Unit, focusDown: FocusRequester?) {
     Row(verticalAlignment = Alignment.CenterVertically) {

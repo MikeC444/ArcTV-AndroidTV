@@ -1,6 +1,5 @@
 package com.mangotv.app.ui.home
 
-import android.widget.FrameLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,6 +88,7 @@ import com.mangotv.app.R
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.HomeSection
 import com.mangotv.app.data.model.RowStyle
+import com.mangotv.app.data.trailer.TrailerBox
 import com.mangotv.app.data.trailer.TrailerPlayer
 import com.mangotv.app.ui.components.CardPlace
 import com.mangotv.app.ui.components.FirstPicture
@@ -460,7 +460,10 @@ private fun HomePanel(
     val progress = content.watchProgress.takeIf { continueWatching }
 
     TvFocusSurface(
-        onClick = onClick,
+        onClick = {
+            if (open && !continueWatching) trailers.player?.carry(content.id) // (one that is being watched goes on, it has no page to open)
+            onClick()
+        },
         onLongClick = { menu.open(content, place) },
         onLongClickKeyReleased = { requester -> menu.armFocus(requester) },
         modifier = modifier.cardPlace(place).layout { measurable, _ ->
@@ -615,8 +618,9 @@ fun HomeChip(text: String, modifier: Modifier = Modifier) {
 internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size: DpSize, trailers: HomeTrailers, wait: Long = TRAILER_MS, goOn: Boolean = false, inSight: Boolean = true, onPlaying: (Boolean) -> Unit) {
     val player = trailers.player ?: return
     if (!trailers.autoplay) return
-    var holder by remember { mutableStateOf<FrameLayout?>(null) }
-    var lingered by remember { mutableStateOf(false) }
+    var holder by remember { mutableStateOf<TrailerBox?>(null) }
+    // (one that came along from Home plays already)
+    var lingered by remember { mutableStateOf(player.carries(content.id)) }
     val known by rememberUpdatedState(listed)
     val tell by rememberUpdatedState(onPlaying)
     val seen by rememberUpdatedState(inSight)
@@ -635,11 +639,7 @@ internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size
     }
     AndroidView(
         factory = { context ->
-            FrameLayout(context).apply {
-                isFocusable = false
-                descendantFocusability = FrameLayout.FOCUS_BLOCK_DESCENDANTS
-                holder = this
-            }
+            TrailerBox(context).also { holder = it }
         },
         modifier = Modifier.align(Alignment.Center).requiredSize(size)
     )
@@ -665,7 +665,7 @@ internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size
             val trying = player.play(box, ids, trailers.volume, goOn) { event ->
                 if (event == TrailerPlayer.Event.PLAYING) played = true
                 tell(event == TrailerPlayer.Event.PLAYING && seen)
-                if (event != TrailerPlayer.Event.PLAYING && done.isActive) done.resume(played)
+                if (event != TrailerPlayer.Event.PLAYING && done.isActive) done.resume(played || event == TrailerPlayer.Event.LEFT)
             }
             if (!trying) done.resume(false) else if (!seen) player.away(box)
         }

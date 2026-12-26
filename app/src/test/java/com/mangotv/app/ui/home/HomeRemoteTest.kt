@@ -1,5 +1,17 @@
 package com.mangotv.app.ui.home
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.mangotv.app.data.profile.ProfilesState
+import com.mangotv.app.data.profile.Profile
+import com.mangotv.app.data.profile.AVATARS
+import androidx.compose.ui.test.onFirst
+import com.mangotv.app.data.trailer.TrailerPlayer
+import com.mangotv.app.data.trailer.TrailerBox
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.size
+import android.webkit.WebView
+import android.view.ViewGroup
+import android.view.View
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -113,7 +125,7 @@ class HomeRemoteTest {
 
     @After fun backToModern() = layout.set(LayoutChoice.MODERN)
 
-    private fun showHome(original: Boolean = false, hero: List<Content> = catalogue, heroPending: Boolean = false, services: Int = 8) {
+    private fun showHome(original: Boolean = false, hero: List<Content> = catalogue, heroPending: Boolean = false, services: Int = 8, player: TrailerPlayer? = null, onNavigate: (String) -> Unit = {}) {
         if (original) layout.set(LayoutChoice.ORIGINAL)
         // a TV has no touch screen: without this nothing takes the remote's focus
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -125,10 +137,11 @@ class HomeRemoteTest {
             LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
             if (input.inputMode == InputMode.Keyboard) MangoTvTheme { CompositionLocalProvider(LocalCardActionsMenu provides menu) {
                 Box(Modifier.fillMaxSize().background(MangoBackground)) {
+                    if (player != null) AndroidView({ TrailerBox(it).also { box -> player.wings = box } }, Modifier.size(1.dp))
                     HomeContent(
                         state = HomeUiState.Success(hero, listOfNotNull(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).map { s -> if (s === tiles) s else s.copy(items = s.items.map(posters)) }.let { if (original) originalOrder(it) else it }, heroPending),
-                        onNavigate = {}, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
-                        trailers = HomeTrailers(null, autoplay = true, volume = 100, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
+                        onNavigate = onNavigate, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
+                        trailers = HomeTrailers(player, autoplay = true, volume = 100, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
                         original = original
                     )
                     val c = app.container
@@ -265,6 +278,30 @@ class HomeRemoteTest {
     }
 
     @Test
+    fun `pressing an open poster takes its trailer along to the film's page`() {
+        val player = TrailerPlayer(app)
+        val opened = mutableListOf<String>()
+        posters = { it.copy(providerId = "addon", trailerIds = listOf("trailer-of-${it.id}")) }
+        showHome(player = player, onNavigate = { opened += it })
+        press(Key.DirectionDown, 4)
+        focusIsOn("Interstellar")
+        repeat(10) { settle(300); Thread.sleep(10) }
+        fun find(view: View): WebView? = view as? WebView ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val web = find(rule.activity.window.decorView)!!
+        rule.runOnUiThread { shadowOf(web).webViewClient.onPageFinished(web, "https://web.arctv.org/tv-trailer") }
+        fun asked() = shadowOf(web).lastEvaluatedJavascript.orEmpty()
+        assertTrue(asked(), asked().startsWith("arcPlay") && "trailer-of-tt0816692" in asked())
+        press(Key.DirectionCenter)
+        assertEquals(1, opened.size)
+        assertEquals("it is neither stopped nor started again", "arcCarry()", asked())
+        assertTrue("it waits under the pages", web.parent === player.wings && web.isAttachedToWindow)
+        assertTrue(player.carries("tt0816692"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
+        assertEquals("no page wanted it", "arcStop()", asked())
+        rule.runOnUiThread { player.release() }
+    }
+
+    @Test
     fun `moving along a row the ones below it stay where they are`() {
         showHome()
         press(Key.DirectionDown, 3)
@@ -275,6 +312,36 @@ class HomeRemoteTest {
         repeat(100) {
             settle(16)
             assertEquals(before, below(), 1f)
+        }
+    }
+
+    @Test
+    fun `the logo is at the left of the bar and who is watching at the right, where the remote gets to it`() {
+        // someone who is signed in, without an account to sign in to
+        val c = app.container
+        val guest = c.guestGate.javaClass.getDeclaredField("isGuest").apply { isAccessible = true }
+        val real = guest.get(c.guestGate)
+        @Suppress("UNCHECKED_CAST")
+        val profiles = c.profileRepository.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.profileRepository) as MutableStateFlow<ProfilesState>
+        guest.set(c.guestGate, MutableStateFlow(false))
+        profiles.value = ProfilesState(ready = true, supported = true, profiles = listOf(Profile("default", "Sam", AVATARS.first().id, isDefault = true)))
+        try {
+            showHome()
+            focusIsOn("Home")
+            press(Key.DirectionRight, 6)
+            focusIsOn("Sam, switch profile")
+            save("bar-profile")
+            fun box(matcher: SemanticsMatcher) = rule.onAllNodes(matcher, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+            val logo = box(hasContentDescription("Arc TV"))
+            val sam = box(hasContentDescription("Sam, switch profile"))
+            val links = listOf("Home", "Settings").map { box(hasText(it)) }
+            assertTrue("$logo", logo.right < links.first().left && logo.left < 130f)
+            assertTrue("$sam", sam.left > links.last().right && sam.right > 1700f)
+            press(Key.DirectionLeft)
+            focusIsOn("Settings")
+        } finally {
+            guest.set(c.guestGate, real)
+            profiles.value = ProfilesState()
         }
     }
 

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -16,6 +17,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.ByteArrayInputStream
 import org.json.JSONArray
@@ -26,6 +28,36 @@ private const val PAGE_ASSET = "trailer_player.html"
 
 /** The player is let go this long after its last trailer: a web view is tens of megabytes, too much to keep on a Fire TV Stick for nothing. */
 private const val IDLE_RELEASE_MS = 45_000L
+
+/** A trailer that is carried to another page is stopped when no page has taken it by then. */
+private const val CARRY_MS = 12_000L
+
+/**
+ * A place for a trailer. The player goes from one to the next without ever leaving the window: a web view that does takes itself for hidden and pauses its video,
+ * and YouTube then lays its title and pause icon over it once more.
+ */
+class TrailerBox(context: Context) : FrameLayout(context) {
+    init {
+        isFocusable = false
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
+    internal fun take(view: View, size: LayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) {
+        val from = view.parent as? ViewGroup
+        if (from === this) return
+        if (from is TrailerBox && from.isAttachedToWindow && isAttachedToWindow && from.windowToken === windowToken) {
+            from.detachViewFromParent(view)
+            from.invalidate()
+            attachViewToParent(view, -1, size)
+            view.requestLayout()
+            invalidate()
+        } else {
+            from?.removeView(view)
+            addView(view, size)
+        }
+    }
+}
 
 /** The app's one [TrailerPlayer], made and let go by the navigation. Null outside the app (tests, previews): a page then makes its own. */
 val LocalTrailerPlayer = staticCompositionLocalOf<TrailerPlayer?> { null }
@@ -51,24 +83,57 @@ class TrailerPlayer(private val context: Context) {
     private var token = 0
     private var listener: ((Event) -> Unit)? = null
     private val releaseWhenIdle = Runnable { release() }
+    private var playsIn: TrailerBox? = null
+    private var carried: String? = null
+    private val dropCarried = Runnable { if (carried != null) quiet() }
 
-    enum class Event { PLAYING, ENDED, FAILED }
+    /** Where a trailer waits between two pages: under the pages, always there. Set by the navigation. */
+    var wings: TrailerBox? = null
+
+    /** LEFT: it was carried off to another page. */
+    enum class Event { PLAYING, ENDED, FAILED, LEFT }
 
     /** Starts the first of [ids] that plays, in [holder], at [volume] percent or silently at 0. [onEvent] hears about this trailer only, never about an earlier one. With [goOn] one that was stopped goes on from there. False when it can't be tried now. */
-    fun play(holder: ViewGroup, ids: List<String>, volume: Int, goOn: Boolean = false, onEvent: (Event) -> Unit): Boolean {
+    fun play(holder: TrailerBox, ids: List<String>, volume: Int, goOn: Boolean = false, onEvent: (Event) -> Unit): Boolean {
         if (ids.isEmpty()) return false
         if (broken) return false.also { explain("this device can't play them (its web view is missing or keeps stopping)") }
         if (memoryIsLow()) return false.also { explain("this device is short of memory") }
         main.removeCallbacks(releaseWhenIdle)
+        main.removeCallbacks(dropCarried)
+        carried = null
         val view = webView ?: create() ?: return false
-        (view.parent as? ViewGroup)?.takeIf { it !== holder }?.removeView(view)
-        if (view.parent == null) holder.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        holder.take(view)
         view.onResume()
+        playsIn = holder
         token++
         listener = onEvent
         run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $volume, $goOn)")
         return true
     }
+
+    /**
+     * The poster of [title] whose trailer plays, or is still starting, was pressed: its page is about to open. The trailer goes back to its start and waits, silent and
+     * out of sight, for that page to play it ([carries]). The page then shows it from the start and at once, as nothing has to be loaded again.
+     */
+    fun carry(title: String) {
+        val view = webView ?: return
+        val spot = wings?.takeIf { it.isAttachedToWindow } ?: return
+        if (!pageReady || playsIn == null || view.parent !== playsIn) return
+        val tell = listener
+        // as large as it was: YouTube would turn the picture's quality down for a small one
+        spot.take(view, FrameLayout.LayoutParams(view.width, view.height))
+        playsIn = null
+        listener = null
+        token++
+        carried = title
+        run("arcCarry()")
+        main.removeCallbacks(dropCarried)
+        main.postDelayed(dropCarried, CARRY_MS)
+        tell?.invoke(Event.LEFT)
+    }
+
+    /** Whether the trailer of [title] is waiting for its page. */
+    fun carries(title: String): Boolean = carried == title
 
     /** What plays in [holder] went out of sight for a while: it is silent and hardly works until [back], which then shows it at once. */
     fun away(holder: ViewGroup) {
@@ -82,7 +147,13 @@ class TrailerPlayer(private val context: Context) {
     /** Stops and silences what plays in [holder], and nothing when another place has the player by now. The player itself is kept for the next poster for a while. */
     fun stop(holder: ViewGroup) {
         if (webView?.parent.let { it != null && it !== holder }) return
+        quiet()
+    }
+
+    private fun quiet() {
         listener = null
+        playsIn = null
+        carried = null
         token++
         val view = webView ?: return
         run("arcStop()")
@@ -95,7 +166,10 @@ class TrailerPlayer(private val context: Context) {
     /** Lets the player and its memory go (nothing with trailers is in front any more, or the app went to the background). */
     fun release() {
         main.removeCallbacks(releaseWhenIdle)
+        main.removeCallbacks(dropCarried)
         listener = null
+        playsIn = null
+        carried = null
         token++
         pending = null
         pageReady = false

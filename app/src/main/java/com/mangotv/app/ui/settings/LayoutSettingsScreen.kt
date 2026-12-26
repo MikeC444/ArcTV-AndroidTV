@@ -141,10 +141,10 @@ private fun LayoutPicture(of: LayoutChoice, modifier: Modifier) {
         drawRect(MangoBackground)
         if (of == LayoutChoice.MODERN) {
             drawRect(Glow)
-            box(12f, 7f, 11f, 11f, 3f, Mid)
+            box(12f, 9f, 16f, 7f, 2f, Mid)
             box(124f, 7f, 22f, 11f, 5.5f, Color.White)
             across(3, 152f, 11f, 16f, 3f, 6f, Mid)
-            box(292f, 9f, 16f, 7f, 2f, Mid)
+            box(297f, 7f, 11f, 11f, 3f, Mid)
             box(12f, 25f, 296f, 82f, 9f, Photo)
             box(24f, 80f, 72f, 8f, 3f, Color.White)
             box(24f, 93f, 48f, 4f, 2f, Mid)
