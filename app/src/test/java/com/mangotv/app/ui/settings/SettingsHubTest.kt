@@ -1,5 +1,9 @@
 package com.mangotv.app.ui.settings
 
+import androidx.lifecycle.ViewModelProvider
+import com.mangotv.app.data.plus.PlanPrices
+import com.mangotv.app.data.plus.PlanPrice
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.runtime.getValue
@@ -151,6 +155,39 @@ class SettingsHubTest : RemotePage() {
         save("page-audio")
         back()
         focusIsOn("Audio")
+    }
+
+    @Test
+    fun `the text under the plans is wholly on the screen once the remote is on a plan`() {
+        // view models are made for the first app there was, which here is an earlier test's
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
+        val plus = app.container.plusRepository
+        @Suppress("UNCHECKED_CAST")
+        val status = plus.javaClass.getDeclaredField("_status").apply { isAccessible = true }.get(plus) as MutableStateFlow<PlusStatus>
+        Thread.sleep(300) // the app reads what it last knew about the account as it starts, and would put that over this
+        val before = status.value
+        status.value = PlusStatus(paywall = true, prices = PlanPrices(PlanPrice(299, "usd"), PlanPrice(1999, "usd"), PlanPrice(4999, "usd")))
+        try {
+            settings()
+            openTile(2, 0)
+            press(Key.DirectionDown, 8)
+            focusIsOn("Choose Monthly")
+            save("plus-plans")
+            fun box(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNode()
+            val footer = box("Arc TV never sees your card")
+            assertTrue("${footer.boundsInRoot} of ${footer.size}", footer.boundsInRoot.height >= footer.size.height - 1 && footer.boundsInRoot.bottom < 1040f)
+            press(Key.DirectionRight, 2)
+            focusIsOn("Get Lifetime")
+            press(Key.DirectionDown)
+            focusIsOn("Get Lifetime")
+            save("plus-lifetime")
+            val label = box("Choose Yearly")
+            assertTrue("${label.boundsInRoot}", label.boundsInRoot.height >= label.size.height - 1)
+            press(Key.DirectionUp)
+            save("plus-up")
+        } finally {
+            status.value = before
+        }
     }
 
     @Test

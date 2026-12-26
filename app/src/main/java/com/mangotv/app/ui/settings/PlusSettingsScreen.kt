@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -102,7 +106,19 @@ fun ColumnScope.PlusSettingsContent(
         CancelSubscriptionDialog(status = status, state = cancelState, onKeep = viewModel::keepPlus, onConfirm = viewModel::confirmCancel)
     }
 
+    val list = rememberLazyListState()
+    // The text under the last row the remote can go to would stay cut off, as nothing in it takes the focus: with the remote on that row it goes to the top of
+    // the list, or as far up as the list's end lets it.
+    var lastRow by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(lastRow) {
+        if (lastRow == null) return@LaunchedEffect
+        withFrameNanos { } // after the row has brought itself into view, which would stop this
+        list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == lastRow }?.let { list.animateScrollToItem(it.index) }
+    }
+    fun Modifier.lastRow(key: String, really: Boolean) = if (!really) this else onFocusChanged { if (it.hasFocus) lastRow = key else if (lastRow == key) lastRow = null }
+
     LazyColumn(
+        state = list,
         modifier = Modifier.weight(1f),
         // Room for a focused row's scale-up, same as the other tabs.
         contentPadding = SettingsListPadding,
@@ -189,7 +205,7 @@ fun ColumnScope.PlusSettingsContent(
         // name, a Plus / Coming soon tag and what it does: far less scrolling than five full-width text panels.
         PLUS_PERKS.chunked(2).forEachIndexed { rowIndex, row ->
             item(key = "perks_row_$rowIndex") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.lastRow("perks_row_$rowIndex", !sellPlans && !showCheckout && rowIndex == (PLUS_PERKS.size - 1) / 2).fillMaxWidth().height(IntrinsicSize.Min)) {
                     row.forEachIndexed { column, perk ->
                         PerkTile(
                             perk = perk,
@@ -208,7 +224,7 @@ fun ColumnScope.PlusSettingsContent(
                 // Equal-height cards: with uneven heights the taller card's bottom edge counted as "below" the others, so Down
                 // moved sideways between cards instead of on down the tab.
                 // The top padding sets the plans apart from the perk tiles above them.
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().height(IntrinsicSize.Min)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.lastRow("plans", !showCheckout).padding(top = 14.dp).fillMaxWidth().height(IntrinsicSize.Min)) {
                     PLUS_PLANS.forEachIndexed { index, plan ->
                         PlanCard(
                             plan = plan,

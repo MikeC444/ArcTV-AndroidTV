@@ -6671,7 +6671,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** On main, except the logo and the profile changing places, which is on a branch. Built and unit-tested.
+**Status:** On main, except the text under the plans in Settings, which is on a branch. Built and unit-tested.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
@@ -6688,11 +6688,11 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 **Issues discovered:** a debug build calls itself 0.1.0, so the server does not list the Streaming Catalogs addon to it (0.7.0 and up) and Home has no streaming tiles, unless the account is a developer's. A release is not affected.
 
-**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading. Home: the tall poster showed in the middle of the frame while that grew; the wide picture now covers it first (`HomePanel`, with a test that failed before). All streaming services' pages: up from the second row of posters the page jumped to the first in one frame, as the heading it rests on was not laid out yet; its height is known, so it now glides like the other rows (`glideToStart(height)`, with a test that failed before). Settings, Recommendations: the thumb on a rated poster was white on its white circle, as it took the surface's grey, which is a see-through white in the modern look (`SettingsLook.onAccent` now, with a test that looks at the picture).
+**Issues fixed:** Settings, Arc TV Plus: the text under the plans was cut off at the foot of the screen (nothing in it takes the focus, so the page never went that far). With the remote on the page's last row, the page now goes up until the rest fits, and never past the top of that row. "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading. Home: the tall poster showed in the middle of the frame while that grew; the wide picture now covers it first (`HomePanel`, with a test that failed before). All streaming services' pages: up from the second row of posters the page jumped to the first in one frame, as the heading it rests on was not laid out yet; its height is known, so it now glides like the other rows (`glideToStart(height)`, with a test that failed before). Settings, Recommendations: the thumb on a rated poster was white on its white circle, as it took the surface's grey, which is a see-through white in the modern look (`SettingsLook.onAccent` now, with a test that looks at the picture).
 
 ## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 
-**Status:** On main, except the trailer that comes along from Home, which is on a branch. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
+**Status:** On main. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
 
 **Context:** The owner reported that trailers do not work on a film's page. They were left out there on purpose (Post-Milestone-201 to 208) until Home's were known to play.
 
