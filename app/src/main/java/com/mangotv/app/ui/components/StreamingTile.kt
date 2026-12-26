@@ -96,6 +96,30 @@ private val BRANDS: Map<String, Brand> = mapOf(
     "channel4" to Brand(bg = rgb(0x000000), glow = Color(170, 255, 140), hover = 0.45f, rest = 0.10f)
 )
 
+/** The service's own colour, which its page is lit in (the web app's `glow`). */
+fun serviceGlow(service: String): Color = BRANDS[service]?.glow ?: Color(120, 120, 150)
+
+/** The services whose logo is drawn all white over the dark of their own page (the web app's `onDark`); the others keep their colours there. */
+private val WHITE_ON_DARK = setOf("prime", "max", "paramount")
+
+/** The service's logo as large as [modifier] lets it be, for the top of its page; its name when it has none. */
+@Composable
+fun ServiceLogo(service: String, name: String, modifier: Modifier = Modifier) {
+    val logo = STREAMING_LOGOS[service]
+    if (logo == null) {
+        Box(modifier, contentAlignment = Alignment.Center) { Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp, maxLines = 1) }
+        return
+    }
+    Image(
+        painter = painterResource(logo),
+        contentDescription = name,
+        contentScale = ContentScale.Fit,
+        // white in the shape and the shades of the logo itself
+        colorFilter = if (service in WHITE_ON_DARK) ColorFilter.tint(Color.White) else null,
+        modifier = modifier
+    )
+}
+
 /** A CSS `linear-gradient(<angle>deg, stops)` over a box of [size] (0deg is toward the top, 90deg toward the right). */
 private fun cssLinearGradient(angleDeg: Float, stops: List<Pair<Float, Color>>, size: Size): Brush {
     val a = Math.toRadians(angleDeg.toDouble())

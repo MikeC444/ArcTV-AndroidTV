@@ -34,6 +34,19 @@ import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/** What a service's page can list so far; [read] counts the titles of a blocked genre as well, so it also moves when a page brought only those. */
+data class ServiceTitles(val items: List<Content>, val read: Int)
+
+/** Two lists taken turn about (a movie, a series, a movie ...), as the web app's interleave does for the two kinds. */
+internal fun <T> interleaveTwo(a: List<T>, b: List<T>): List<T> {
+    val out = ArrayList<T>(a.size + b.size)
+    for (i in 0 until maxOf(a.size, b.size)) {
+        a.getOrNull(i)?.let(out::add)
+        b.getOrNull(i)?.let(out::add)
+    }
+    return out
+}
+
 /**
  * Backs a streaming service's page (Netflix, Disney+ ...), opened from a Home tile: that service's movies and series from every installed addon that
  * has a catalogue for it, interleaved and de-duplicated (as the web app's `StreamingServiceScreen`), with the following pages read as the grid scrolls
@@ -52,6 +65,11 @@ class StreamingViewModel(application: Application, savedStateHandle: SavedStateH
 
     private val _uiState = MutableStateFlow<RowsBrowseUiState>(RowsBrowseUiState.Loading)
     val uiState: StateFlow<RowsBrowseUiState> = _uiState.asStateFlow()
+
+    private val _titles = MutableStateFlow(ServiceTitles(emptyList(), 0))
+
+    /** Every title read so far, the Top 10's among them (the modern page lists those too once it is set to movies or series alone). */
+    val titles: StateFlow<ServiceTitles> = _titles.asStateFlow()
 
     private val allItems = mutableListOf<Content>()
     private val seenIds = mutableSetOf<String>()
@@ -101,8 +119,11 @@ class StreamingViewModel(application: Application, savedStateHandle: SavedStateH
 
     private fun Content.withWatchedFlag(): Content = if (id in watchedIds) copy(watched = true) else this
 
-    private fun currentSection(): HomeSection =
-        HomeSection(id = "service_$service", title = "", items = allItems.withoutBlocked(blocked).filterNot { it.id in topTenIds }.map { it.withWatchedFlag() })
+    private fun currentSection(): HomeSection {
+        val items = allItems.withoutBlocked(blocked).map { it.withWatchedFlag() }
+        _titles.value = ServiceTitles(items, allItems.size)
+        return HomeSection(id = "service_$service", title = "", items = items.filterNot { it.id in topTenIds })
+    }
 
     /** What the title list shows again once the Top 10 has come (its ten titles are left out of the list under it, so nothing shows twice). */
     private fun refreshList() {
@@ -161,6 +182,7 @@ class StreamingViewModel(application: Application, savedStateHandle: SavedStateH
         isLoadingMore = false
         allItems.clear()
         seenIds.clear()
+        _titles.value = ServiceTitles(emptyList(), 0)
 
         if (providers.isEmpty()) {
             _uiState.value = RowsBrowseUiState.Loaded(emptyList())
@@ -236,19 +258,9 @@ class StreamingViewModel(application: Application, savedStateHandle: SavedStateH
         }
     }
 
-    /** Two lists taken turn about (a movie, a series, a movie ...), as the web app's interleave does for the two kinds. */
-    private fun <T> interleaveTwo(a: List<T>, b: List<T>): List<T> {
-        val out = ArrayList<T>(a.size + b.size)
-        for (i in 0 until maxOf(a.size, b.size)) {
-            a.getOrNull(i)?.let(out::add)
-            b.getOrNull(i)?.let(out::add)
-        }
-        return out
-    }
-
-    private companion object {
+    internal companion object {
         /** How long the title list waits for the Top 10 before it shows anyway. */
-        const val TOP_TEN_WAIT_MS = 6_000L
+        private const val TOP_TEN_WAIT_MS = 6_000L
 
         /** One answer per service, country and set of blocked genres for the session, so coming back to the page does not ask again. */
         val topTenCache = ConcurrentHashMap<String, List<Content>>()

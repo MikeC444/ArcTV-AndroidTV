@@ -19,6 +19,9 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Posters come alive: stop on one and it opens wide with its logo, rating and story.
 - Movies, TV Shows and My List are now a wall of big posters, and the whole page glows in the colours of the one you're on.
 - Every genre in one line, and sorting right beside the title. Slide, press OK, done!
+- Every streaming service has its own page now: its logo, its colours, and a row you'll find nowhere else.
+- Explore Pixar and Marvel, pick your fear on Shudder, or see this week's new episodes on Crunchyroll!
+- Just want movies, or just series? Every streaming page now lets you choose.
 - Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.

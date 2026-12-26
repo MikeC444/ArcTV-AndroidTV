@@ -6564,3 +6564,23 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** none open.
 
 **Issues fixed:** none that were in a released version.
+
+## Post-Milestone-204 -- TV: a page of its own for every streaming service
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Fourth group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: service pages as a poster wall, the row only one service has, their light). Modern layout only: with Original chosen the service pages of 0.7.1 are what shows, Netflix's wide pictures included.
+
+**Changes:**
+- `ServicePage.kt` (new) on `WallPage`, which can now have a `WallTop`: the service's logo, All / Movies / TV Shows and the sort on one line, one row of its own (`WallBand`), a heading and the posters. The remote starts on "All". Down goes to the row and then to the posters, Up back the same way ("See all" sits between the row and the choices); the first row of posters comes to rest with its heading under the top bar. Back from a title finds the same place again, the chosen kind and group included.
+- The row (`ServiceBands.kt`): Netflix's Top 10, Disney+'s brands, HBO Max's originals and DC, Paramount+'s universes, Prime's spotlight, Apple's carousel, Peacock's box sets, BBC iPlayer's channels, Shudder's fears, Crunchyroll's week and Hulu's latest episodes. It is there as a grey box while it is fetched (the remote passes over it), and left out when it cannot be had, when a blocked genre leaves too little of it, or when the page is set to the other kind of title. A pressed tile or "See all" lists its titles below, pressing again brings everything back.
+- For a TV: Prime's list shows what the remote is on and stops moving on by itself once it has been used; Apple's pictures turn with left and right under an edge that stays where it is; there is no Back button on the page.
+- Data: `ServiceGroupsApiClient` / `ServiceGroupsRepository` read the web app's own open server (`/api/service-titles`, `/api/service-episodes`), as "More like this" does; nothing on the backend changes. Answers are kept while the app is open (episodes 30 minutes), failures are not. TVmaze is credited beside its air times and JustWatch under a finished group list, as their terms ask.
+- The page's light is the service's colour until the remote has rested on a picture; a quarter of it is mixed into the picture's light after that. It is made into the same tiny picture as the other lights, so nothing more is drawn than on Movies.
+- `StreamingViewModel` also gives every title read (`titles`), as the Top 10's ten are only left out of the list while the Top 10 is showing.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `ServicePageTest` (every kind of row, the choices, a chosen group, coming back, Retry, a server that is down and the original page, with the keys of a remote) and `ServiceGroupsTest`. The pictures were made with the real answers of both servers and are desktop renders. Not measured: how smooth the pages, the carousel and the spotlight are on a Fire TV Stick.
+
+**Issues discovered:** in tests, a list that looks ahead spins until the test's clock has caught up with the real one; `ServicePageTest` sets its clock ahead, which took it from minutes to seconds. The older screen tests could do the same.
+
+**Issues fixed:** none that were in a released version.

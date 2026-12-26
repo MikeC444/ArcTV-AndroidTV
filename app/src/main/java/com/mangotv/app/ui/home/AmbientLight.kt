@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
@@ -27,6 +29,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.mangotv.app.ui.theme.MangoBackground
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +108,7 @@ private fun Colours.softened(radius: Int): Colours {
  * The result is [LIGHT_W] by [LIGHT_H] ARGB pixels without any detail, to be stretched over the page: a Fire TV Stick then only draws one small picture, and
  * nothing is ever blurred while it is on the screen. A poster counts whole; of a landscape picture only the part a card shows does.
  */
-fun ambientLight(pixels: IntArray, width: Int, height: Int, fall: LightFall = LightFall()): IntArray {
+fun ambientLight(pixels: IntArray, width: Int, height: Int, fall: LightFall = LightFall(), glow: Color? = null): IntArray {
     // the part of the picture the card shows, brought down to a very small one: every spot is the mean of what it covers
     val shownHeight = if (height > width) height else minOf(height, width * PICTURE_H / PICTURE_W).coerceAtLeast(1)
     val top = (height - shownHeight) / 2
@@ -158,11 +161,37 @@ fun ambientLight(pixels: IntArray, width: Int, height: Int, fall: LightFall = Li
         for (c in 0..2) {
             val even = (light.at(x, y, c) / share).coerceAtMost(1f)
             val rich = even * (1f - RICHNESS) + even * even * RICHNESS
-            argb = (argb shl 8) or (rich * TOP * left + page[c] * (1f - left)).roundToInt().coerceIn(0, 255)
+            val own = rich * TOP * left + page[c] * (1f - left)
+            argb = (argb shl 8) or (if (glow == null) own else own + (glow.of(c) * 255f - own) * GLOW_LEFT * glowAt(x, y)).roundToInt().coerceIn(0, 255)
         }
         argb
     }
 }
+
+private fun Color.of(channel: Int) = if (channel == 0) red else if (channel == 1) green else blue
+
+/** How much of a service's own light is left once its page has taken a picture's colours. */
+private const val GLOW_LEFT = 0.25f
+
+/** How strong a service's own light is at a spot of its page: around its logo at the top, and at the sides and the foot (the web app's `.svcpage__light`). */
+internal fun glowAt(x: Int, y: Int): Float {
+    val px = (x + 0.5f) / LIGHT_W
+    val py = (y + 0.5f) / LIGHT_H
+    fun away(cx: Float, cy: Float, rx: Float, ry: Float) = hypot((px - cx) / rx, (py - cy) / ry)
+    val top = away(0.5f, -0.06f, 0.7f, 0.62f).let { if (it < 0.55f) 0.34f - 0.24f * it / 0.55f else 0.1f * (1f - (it - 0.55f) / 0.25f).coerceIn(0f, 1f) }
+    var dark = 1f - top
+    dark *= 1f - 0.32f * (1f - away(-0.04f, 0.58f, 0.46f, 0.78f)).coerceIn(0f, 1f)
+    dark *= 1f - 0.28f * (1f - away(1.04f, 0.52f, 0.46f, 0.78f)).coerceIn(0f, 1f)
+    dark *= 1f - 0.24f * (1f - away(0.5f, 1.08f, 0.8f, 0.46f)).coerceIn(0f, 1f)
+    return 1f - dark
+}
+
+/** A service's page before a picture has lit it: the page's dark in the service's own colour, as small a picture as the other lights. */
+internal fun serviceLight(glow: Color): IntArray = IntArray(LIGHT_W * LIGHT_H) { i ->
+    lerp(MangoBackground, glow.copy(alpha = 1f), glowAt(i % LIGHT_W, i / LIGHT_W)).toArgb()
+}
+
+private fun lightPicture(pixels: IntArray): ImageBitmap = Bitmap.createBitmap(pixels, LIGHT_W, LIGHT_H, Bitmap.Config.ARGB_8888).asImageBitmap()
 
 private val METAHUB_PICTURE = Regex("(/(?:background|poster)/)(?:medium|large)(/)", RegexOption.IGNORE_CASE)
 private val TMDB_PICTURE = Regex("(/t/p/)(?:original|w\\d+)(/)", RegexOption.IGNORE_CASE)
@@ -173,15 +202,15 @@ fun lightPictureUrl(url: String): String = url.replace(METAHUB_PICTURE, "$1small
 /** Made lights, by picture: about 10 KB each. */
 private val lights = LruCache<String, ImageBitmap>(48)
 
-/** The light of the picture at [url], made once; null when the picture does not load. */
-internal suspend fun loadAmbientLight(context: Context, url: String, fall: LightFall): ImageBitmap? {
-    val key = "$fall $url"
+/** The light of the picture at [url], made once, over what is left of a service's [glow]; null when the picture does not load. */
+internal suspend fun loadAmbientLight(context: Context, url: String, fall: LightFall, glow: Color? = null): ImageBitmap? {
+    val key = "$fall ${glow?.toArgb()} $url"
     lights.get(key)?.let { return it }
     val bitmap = smallPicture(context, lightPictureUrl(url)) ?: (if (lightPictureUrl(url) != url) smallPicture(context, url) else null) ?: return null
     return withContext(Dispatchers.Default) {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        Bitmap.createBitmap(ambientLight(pixels, bitmap.width, bitmap.height, fall), LIGHT_W, LIGHT_H, Bitmap.Config.ARGB_8888).asImageBitmap()
+        lightPicture(ambientLight(pixels, bitmap.width, bitmap.height, fall, glow))
     }.also { lights.put(key, it) }
 }
 
@@ -194,12 +223,16 @@ private suspend fun smallPicture(context: Context, url: String): Bitmap? = try {
     null
 }
 
-private class Light(val picture: ImageBitmap?) { val shown = Animatable(0f) }
+private class Light(val picture: ImageBitmap?, from: Float = 0f) { val shown = Animatable(from) }
 
 /** The light on a page, to be drawn wherever it is needed (see [rememberAmbientLight]). */
-class AmbientLight internal constructor() {
+class AmbientLight internal constructor(first: ImageBitmap? = null) {
     // those underneath stay until the newest one covers them: taking a half-faded one's ground away would show as a flash
     private val showing = mutableStateListOf<Light>()
+
+    init {
+        if (first != null) showing.add(Light(first, 1f)) // there from the start
+    }
 
     internal suspend fun turnTo(picture: ImageBitmap?, millis: Int) {
         if (picture == null && showing.isEmpty()) return
@@ -223,13 +256,14 @@ class AmbientLight internal constructor() {
 
 /**
  * The light of the picture at [url], fading from one title's to the next's in [fadeMillis]. The one of [next], whose turn comes after it, is made ahead. A title
- * whose picture does not load leaves the page its own dark.
+ * whose picture does not load leaves the page its own dark. A service's page has a [glow] of its own: that is its light without a picture.
  */
 @Composable
-fun rememberAmbientLight(url: String?, next: String?, fall: LightFall, fadeMillis: Int = FADE_MS): AmbientLight {
+fun rememberAmbientLight(url: String?, next: String?, fall: LightFall, fadeMillis: Int = FADE_MS, glow: Color? = null): AmbientLight {
     val context = LocalContext.current
-    val light = remember { AmbientLight() }
-    LaunchedEffect(url) { light.turnTo(url?.let { loadAmbientLight(context, it, fall) }, fadeMillis) }
+    val own = remember(glow) { glow?.let { lightPicture(serviceLight(it)) } }
+    val light = remember { AmbientLight(own) }
+    LaunchedEffect(url, own) { light.turnTo(url?.let { loadAmbientLight(context, it, fall, glow) } ?: own, fadeMillis) }
     LaunchedEffect(next) {
         if (next == null) return@LaunchedEffect
         delay(AHEAD_MS)

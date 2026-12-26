@@ -92,7 +92,7 @@ fun NetflixN(width: Dp) {
  * and then the fill over it, so only the outside half of the stroke shows. Its width follows the number of digits.
  */
 @Composable
-private fun RankNumber(rank: Int, posterWidth: Dp) {
+internal fun RankNumber(rank: Int, posterWidth: Dp, line: Color = Color(0xFF6F6F7A)) {
     val density = LocalDensity.current
     val fontSize = with(density) { (posterWidth * 1.5f).toSp() }
     val digits = rank.toString()
@@ -102,7 +102,7 @@ private fun RankNumber(rank: Int, posterWidth: Dp) {
     // the poster sits over the right of the number (the web app's negative margin)
     val boxWidth = digitWidths.fold(0.dp) { sum, w -> sum + w } - posterWidth * 0.2f
     val base = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Black)
-    val outline = base.copy(color = Color(0xFF6F6F7A), drawStyle = Stroke(width = with(density) { 2.5.dp.toPx() }, join = StrokeJoin.Round))
+    val outline = base.copy(color = line, drawStyle = Stroke(width = with(density) { 2.5.dp.toPx() }, join = StrokeJoin.Round))
     val fill = base.copy(color = MangoBackground)
     Box(Modifier.width(boxWidth).height(posterWidth * 1.2f)) {
         // wider than the box once the poster's overlap is taken off, so it is laid out unbounded and left to overflow under the poster

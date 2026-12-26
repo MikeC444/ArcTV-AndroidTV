@@ -1165,15 +1165,16 @@ fun AnimeScreen(onNavigate: (String) -> Unit, viewModel: AnimeViewModel = viewMo
  * tab stays highlighted. Goes back to Home when no installed addon has the service any more.
  */
 @Composable
-fun StreamingScreen(onNavigate: (String) -> Unit, viewModel: StreamingViewModel = viewModel()) {
+fun StreamingScreen(onNavigate: (String) -> Unit, playRoute: (Content) -> String, viewModel: StreamingViewModel = viewModel()) {
     val providers by ProviderRegistry.providers.collectAsStateWithLifecycle()
     LaunchedEffect(providers) {
         if (providers.isNotEmpty() && viewModel.service !in ProviderRegistry.streamingServices(providers)) onNavigate(MangoRoutes.HOME)
     }
+    val name = streamingServiceById(viewModel.service)?.name ?: "Streaming"
+    if (!isOriginalLayout()) return ServicePage(name, onNavigate, playRoute, viewModel, viewModel())
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val moreComing by viewModel.moreComing.collectAsStateWithLifecycle()
     val topTen by viewModel.topTen.collectAsStateWithLifecycle()
-    val name = streamingServiceById(viewModel.service)?.name ?: "Streaming"
     RowsBrowseContent(
         screenTitle = name,
         navLabel = "Home",

@@ -1,5 +1,6 @@
 package com.mangotv.app.ui.home
 
+import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,5 +73,20 @@ class AmbientLightTest {
         // red at the very top and bottom, blue in the middle: a landscape crop would see blue only
         val light = ambientLight(IntArray(40 * 60) { (0xFF shl 24) or if (it / 40 in 20 until 40) 0x2020C0 else 0xC02020 }, 40, 60)
         assertTrue(light.at(32, 1).red > light.at(32, 1).blue)
+    }
+
+    @Test
+    fun `a service's own light is around its logo and at the sides, and only a little of it is left under a picture's`() {
+        val red = Color(229, 9, 20)
+        val own = serviceLight(red)
+        fun red(pixels: IntArray, x: Int, y: Int) = (pixels[y * LIGHT_W + x] shr 16) and 0xFF
+        assertTrue(red(own, LIGHT_W / 2, 0) > 60)
+        assertTrue(red(own, 0, LIGHT_H / 2) > 50)
+        assertTrue("dark in the middle", red(own, LIGHT_W / 2, LIGHT_H * 6 / 10) < 25)
+        val black = IntArray(32 * 18) { 0xFF000000.toInt() }
+        val plain = ambientLight(black, 32, 18)
+        val tinted = ambientLight(black, 32, 18, glow = red)
+        val more = red(tinted, LIGHT_W / 2, 0) - red(plain, LIGHT_W / 2, 0)
+        assertTrue("$more", more in 8..25)
     }
 }

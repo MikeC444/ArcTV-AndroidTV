@@ -34,9 +34,13 @@ import com.mangotv.app.data.provider.MyListRepository
 import com.mangotv.app.data.cast.CastRepository
 import com.mangotv.app.data.streaming.StreamingTitlesRepository
 import com.mangotv.app.data.similar.SimilarTitlesRepository
+import com.mangotv.app.data.network.ServiceGroupsApiClient
 import com.mangotv.app.data.network.SimilarTitlesApiClient
+import com.mangotv.app.data.streaming.ServiceGroupsRepository
+import com.mangotv.app.data.streaming.regionOf
 import com.mangotv.app.data.model.ContentType
 import java.io.File
+import java.util.Locale
 import com.mangotv.app.data.releasedate.ReleaseDateRepository
 import com.mangotv.app.data.sync.AccountSwitchCoordinator
 import com.mangotv.app.data.sync.AddonSyncRepository
@@ -315,6 +319,13 @@ class AppContainer(context: Context) {
     val similarTitlesRepository: SimilarTitlesRepository by lazy {
         val api = SimilarTitlesApiClient()
         SimilarTitlesRepository(File(context.cacheDir, "similar")) { id, type -> api.similar(id, isTvShow = type == ContentType.TV_SHOW) }
+    }
+    /** What only one streaming service has: Disney+'s brands, Crunchyroll's week of new episodes. */
+    val serviceGroupsRepository: ServiceGroupsRepository by lazy {
+        val api = ServiceGroupsApiClient()
+        ServiceGroupsRepository(askEpisodes = { service, from -> api.episodes(service, from, regionOf(Locale.getDefault())) }) { service, group, type, page ->
+            api.titles(service, group, isTvShow = type == ContentType.TV_SHOW, page = page, region = regionOf(Locale.getDefault()))
+        }
     }
 
     // Both lazy, same reasoning as trailerRepository above: no side effect

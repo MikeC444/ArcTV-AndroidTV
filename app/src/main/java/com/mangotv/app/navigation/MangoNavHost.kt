@@ -399,7 +399,8 @@ fun MangoNavHost() {
                 }
                 composable(MangoRoutes.STREAMING_PATTERN) {
                     StreamingScreen(
-                        onNavigate = ::navigateTo
+                        onNavigate = ::navigateTo,
+                        playRoute = ::resolvePlayRoute
                     )
                 }
                 composable(MangoRoutes.SEARCH) {

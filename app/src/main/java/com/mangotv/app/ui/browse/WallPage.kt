@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
@@ -109,6 +110,10 @@ import kotlinx.coroutines.launch
 internal const val WALL_ACROSS = 6
 private val WallGap = 14.dp
 private val WallCorner = 10.dp
+private val LogoHeight = 60.dp
+
+/** Free above the heading of a wall: what is over it is out of sight behind the top bar once the heading has come up to it. */
+private val UnderBar = 12.dp
 
 /** How far the poster with the remote grows: by less than half the gap, so it covers none of its neighbours. */
 private const val GROWN = 1.05f
@@ -128,11 +133,33 @@ private val BandFade = 6.dp
 class WallMessage(val icon: ImageVector?, val title: String, val text: String? = null, val button: String? = null, val buttonIcon: ImageVector? = null, val onButton: () -> Unit = {})
 
 /**
+ * What a streaming service's page has above its wall instead of a name: its [logo] in its own light ([glow]), then the choices and the sort in one line, then
+ * perhaps a [band] of its own, and a [heading] over the posters. [credit] is said under the last of them.
+ */
+class WallTop(val navLabel: String, val glow: Color, val logo: @Composable () -> Unit, val heading: String, val band: WallBand? = null, val credit: String? = null)
+
+/** A row of its own between the choices and the wall. The remote only goes there once it is [ready]; from above it lands on its [BandDoor.first] when it has [twoDoors]. */
+class WallBand(val ready: Boolean, val twoDoors: Boolean = false, val content: @Composable (BandDoor) -> Unit)
+
+/** How a band and the page around it work together. */
+class BandDoor(
+    /** Where the remote was last in it, or starts. */
+    val spot: FocusRequester,
+    val first: FocusRequester,
+    /** The remote is on something in the band, with this picture; the page takes its colours after a while. */
+    val onFocus: (picture: String?) -> Unit,
+    val onLeave: (picture: String?) -> Unit
+)
+
+/**
  * Movies, TV Shows and My List in the modern layout: the name with the sort at its right, a line of choices, and a wall of large posters, lit by the one the
  * remote was on last (the web app's `WallLayout` and `PosterWall`). A poster only lifts a little and shows its facts, and no other one moves.
  *
  * With the remote: down from the top bar is the chosen of the [tabs], then the posters; up from the tabs is the [sort], then the bar. The row the remote is on
  * comes to rest right under the bar. Coming back from a title finds the same poster again. [listKey] says which list this is: another one starts at its top.
+ *
+ * With a [top] it is a streaming service's page. [more] shows grey posters after the last one while others are on their way, and [read] is another number for each
+ * lot of titles that came, also when none of them is listed: then the next lot is asked for.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -145,7 +172,10 @@ fun WallPage(
     onNavigate: (String) -> Unit,
     loading: Boolean = false,
     message: WallMessage? = null,
-    onLoadMore: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    top: WallTop? = null,
+    more: Boolean = false,
+    read: Int = 0
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -155,6 +185,12 @@ fun WallPage(
     val tabsFocus = remember { FocusRequester() }
     val posterFocus = remember { FocusRequester() }
     val buttonFocus = remember { FocusRequester() }
+    val bandSpot = remember { FocusRequester() }
+    val bandFirst = remember { FocusRequester() }
+    val band by rememberUpdatedState(top?.band)
+    /** What is in the list above the first row of posters, the heading right over it included. */
+    val above = if (top == null) 1 else if (top.band == null) 2 else 3
+    val heading = rememberUpdatedState(above - 1)
     val now by rememberUpdatedState(items)
     val showing = !loading && items.isNotEmpty()
     val rows = remember(items) { items.chunked(WALL_ACROSS) }
@@ -167,28 +203,51 @@ fun WallPage(
     var asked by remember { mutableIntStateOf(-1) }
     /** The row the remote is on; -1 above the posters, null when it has not been anywhere yet. */
     var row by remember { mutableStateOf<Int?>(null) }
+    /** The remote is, or was before a title was opened, in the band. */
+    val inBand = rememberSaveable { mutableStateOf(false) }
 
     suspend fun toPoster(index: Int) {
         val i = index.coerceIn(0, (now.size - 1).coerceAtLeast(0))
         asked = i
-        val at = i / WALL_ACROSS + 1
+        val at = i / WALL_ACROSS + heading.value + 1
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == at }) listState.scrollToItem(at)
         repeat(4) {
             withFrameNanos { }
             if (runCatching { posterFocus.requestFocus() }.isSuccess) return
         }
     }
+    /** The page is on its way up (see [row]): the remote is put there as soon as that part of it is in sight. */
+    suspend fun land(requester: FocusRequester) {
+        repeat(60) {
+            withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.isSuccess) return
+        }
+    }
     fun spot(): Int = if (spotKey.value != listKey) 0 else now.indexOfFirst { it.id == spotId.value }.takeIf { it >= 0 } ?: spotIndex.intValue
     fun toHead(requester: FocusRequester) {
         row = -1
+        inBand.value = false
         scope.launch {
+            if (top != null) return@launch land(requester)
             if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
             withFrameNanos { }
             runCatching { requester.requestFocus() }
         }
     }
-    fun downFromTabs() {
-        if (showing) scope.launch { toPoster(spot()) } else if (!loading && message?.button != null) runCatching { buttonFocus.requestFocus() }
+    fun toBand(fromAbove: Boolean) {
+        row = -1
+        inBand.value = true
+        scope.launch { land(if (fromAbove && band?.twoDoors == true) bandFirst else bandSpot) }
+    }
+    fun downFromBand() {
+        if (showing) scope.launch { toPoster(spot()) } else if (!loading && message?.button != null) {
+            row = 0 // (under a tall band the button is not in sight yet)
+            scope.launch { land(buttonFocus) }
+        }
+    }
+    fun downFromTabs() = if (band?.ready == true) toBand(fromAbove = true) else downFromBand()
+    fun upFromPosters() {
+        if (band?.ready == true) toBand(fromAbove = false) else toHead(if (tabs != null) tabsFocus else if (sort != null) sortFocus else nav)
     }
     // What the button does can take it off the page (Retry): the remote goes up to the choices then, not to whatever Compose finds first
     val hasButton by rememberUpdatedState(!loading && items.isEmpty())
@@ -206,16 +265,25 @@ fun WallPage(
     }
 
     var started by remember { mutableStateOf(false) }
-    LaunchedEffect(showing, loading) {
+    LaunchedEffect(showing, loading, top?.band?.ready) {
         if (started) return@LaunchedEffect
-        if (spotKey.value == listKey && spotId.value != null) {
+        val own = top?.band
+        if (inBand.value && own != null) {
+            if (!own.ready) return@LaunchedEffect
+            started = true
+            return@LaunchedEffect toBand(fromAbove = false)
+        }
+        if (!inBand.value && spotKey.value == listKey && spotId.value != null) {
             if (loading) return@LaunchedEffect // it is about to be there
             started = true
             if (showing) return@LaunchedEffect toPoster(spot())
         }
         started = true
+        if (top != null && tabs != null) return@LaunchedEffect toHead(tabsFocus)
         runCatching { nav.requestFocus() }
     }
+    // The band went from under the remote (its genre was blocked)
+    LaunchedEffect(top?.band?.ready == true) { if (started && inBand.value && row == -1 && top?.band?.ready != true) toHead(if (tabs != null) tabsFocus else nav) }
     // The posters went from under the remote (the addons changed, or the list is empty now)
     LaunchedEffect(showing) { if (!showing && (row ?: -1) >= 0 && menu.target == null) toHead(if (tabs != null) tabsFocus else nav) }
     // More titles came into a sorted list and pushed the poster to another place: the remote stays on that title
@@ -225,7 +293,7 @@ fun WallPage(
     }
     // A menu entry took the poster off the page: the remote goes to the one that is in its place now
     DisposableEffect(menu) {
-        val back: () -> Unit = { if (now.isNotEmpty()) scope.launch { toPoster(spotIndex.intValue) } else toHead(if (tabs != null) tabsFocus else nav) }
+        val back: () -> Unit = { if (inBand.value) toBand(fromAbove = false) else if (now.isNotEmpty()) scope.launch { toPoster(spotIndex.intValue) } else toHead(if (tabs != null) tabsFocus else nav) }
         menu.fallbackFocus = back
         onDispose { if (menu.fallbackFocus === back) menu.fallbackFocus = null }
     }
@@ -233,31 +301,37 @@ fun WallPage(
     LaunchedEffect(listKey) { if (row != null) listState.scrollToItem(0) }
     LaunchedEffect(row) {
         val at = row ?: return@LaunchedEffect
-        if (at <= 0) listState.animateScrollToItem(0) else listState.glideToStart(at + 1)
+        if (at < 0 || heading.value + at == 0) listState.animateScrollToItem(0) else listState.glideToStart(heading.value + if (at == 0) 0 else at + 1)
     }
-    LaunchedEffect(listState, rows.size, showing) {
+    LaunchedEffect(listState, rows.size, showing, read) {
         if (!showing) return@LaunchedEffect
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (it >= rows.size - 2) onLoadMore() }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (it >= rows.size + heading.value - 2) onLoadMore() }
     }
 
     // The page's light: the first title's, then that of the poster the remote rests on
     var litKey by rememberSaveable { mutableStateOf<String?>(null) }
     var litUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var pointed by remember { mutableStateOf<Content?>(null) }
-    LaunchedEffect(pointed, listKey) {
-        val url = pointed?.let { it.posterUrl ?: it.backdropUrl } ?: return@LaunchedEffect
+    var pointed by remember { mutableStateOf<String?>(null) }
+    val key by rememberUpdatedState(listKey)
+    LaunchedEffect(pointed) {
+        val url = pointed ?: return@LaunchedEffect
         do {
             snapshotFlow { listState.isScrollInProgress }.first { !it }
             delay(SETTLE_MS)
         } while (listState.isScrollInProgress)
         litUrl = url
-        litKey = listKey
+        litKey = key
     }
-    val firstUrl = items.firstOrNull()?.let { it.posterUrl ?: it.backdropUrl }
     val held = remember { arrayOfNulls<String>(1) }
-    val url = if (loading) held[0] else if (litKey == listKey) litUrl else firstUrl // while titles are fetched it stays as it is
+    val url = when {
+        litKey == listKey -> litUrl
+        top != null -> null // the service's own light
+        loading -> held[0] // while titles are fetched it stays as it is
+        else -> items.firstOrNull()?.picture
+    }
     held[0] = url
-    val light = rememberAmbientLight(url, null, WallLight, LIGHT_FADE_MS)
+    val light = rememberAmbientLight(url, null, WallLight, LIGHT_FADE_MS, top?.glow)
+    val door = remember { BandDoor(bandSpot, bandFirst, onFocus = { row = -1; inBand.value = true; pointed = it }, onLeave = { if (pointed == it) pointed = null }) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MangoBackground).drawBehind { with(light) { draw(size) } }.limitVerticalKeyRepeat()) {
         val screenHeight = maxHeight
@@ -266,7 +340,24 @@ fun WallPage(
         // The rows are moved by the page alone
         CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = MangoDimens.NavBarHeight, bottom = 30.dp)) {
-                item(key = "head") {
+                if (top != null) {
+                    item(key = "head") {
+                        Column(Modifier.fillMaxWidth().padding(bottom = if (top.band == null) UnderBar else 0.dp)) {
+                            Box(Modifier.fillMaxWidth().height(LogoHeight), contentAlignment = Alignment.Center) { top.logo() }
+                            Row(Modifier.fillMaxWidth().padding(start = MangoDimens.ScreenPaddingHorizontal, end = MangoDimens.ScreenPaddingHorizontal, top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                val line = Modifier.upDown(up = { runCatching { nav.requestFocus() } }, down = ::downFromTabs)
+                                if (tabs != null) SlideTabs(tabs, tabsFocus, line, after = if (sort != null) sortFocus else null)
+                                if (sort != null) SlideTabs(sort, sortFocus, line, before = if (tabs != null) tabsFocus else null)
+                            }
+                        }
+                    }
+                    top.band?.let { own ->
+                        item(key = "band") {
+                            Box(Modifier.fillMaxWidth().padding(bottom = UnderBar).upDownAfter(up = { toHead(if (tabs != null) tabsFocus else nav) }, down = ::downFromBand)) { own.content(door) }
+                        }
+                    }
+                    item(key = "heading") { WallHeading(top.heading, Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal), above = 4.dp) }
+                } else item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = MangoDimens.ScreenPaddingHorizontal).heightIn(min = 38.dp),
@@ -291,16 +382,12 @@ fun WallPage(
                 }
                 if (loading) {
                     // still ones: a screen full of shimmering boxes stalled a Fire TV
-                    items(2, key = { "grey_$it" }) {
-                        Row(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = WallGap), horizontalArrangement = Arrangement.spacedBy(WallGap)) {
-                            repeat(WALL_ACROSS) { Box(Modifier.size(posterWidth, posterWidth * 1.5f).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(WallCorner))) }
-                        }
-                    }
+                    items(2, key = { "grey_$it" }) { GreyRow(posterWidth) }
                 } else if (rows.isEmpty()) {
-                    if (message != null) item(key = "message") { Message(message, buttonFocus, ::press, Modifier.height(screenHeight - 200.dp), up = { toHead(if (tabs != null) tabsFocus else if (sort != null) sortFocus else nav) }) }
+                    if (message != null) item(key = "message") { Message(message, buttonFocus, ::press, Modifier.height(if (top == null) screenHeight - 200.dp else 170.dp), up = ::upFromPosters) }
                 } else {
                     itemsIndexed(rows, key = { index, _ -> "row_$index" }) { rowIndex, titles ->
-                        val up: (() -> Unit)? = if (rowIndex > 0) null else ({ toHead(if (tabs != null) tabsFocus else if (sort != null) sortFocus else nav) })
+                        val up: (() -> Unit)? = if (rowIndex > 0) null else ::upFromPosters
                         // a last row that is shorter: down lands on its last poster, from any column
                         val next = rows.getOrNull(rowIndex + 1)
                         Row(
@@ -323,13 +410,19 @@ fun WallPage(
                                                 spotKey.value = listKey
                                                 spotId.value = content.id
                                                 spotIndex.intValue = index
-                                                pointed = content
-                                            } else if (pointed?.id == content.id) pointed = null
+                                                pointed = content.picture
+                                                inBand.value = false
+                                            } else if (pointed == content.picture) pointed = null
                                         }
                                     )
                                 }
                             }
+                            if (more && next == null) repeat(WALL_ACROSS - titles.size) { GreyPoster(posterWidth) }
                         }
+                    }
+                    if (more) item(key = "ahead") { GreyRow(posterWidth) }
+                    else if (top?.credit != null) item(key = "credit") {
+                        Text(top.credit, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp), modifier = Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal, vertical = 6.dp))
                     }
                 }
             }
@@ -352,7 +445,7 @@ fun WallPage(
         TopNavBar(
             transparentBackground = true,
             modifier = Modifier.align(Alignment.TopCenter),
-            selectedLabel = title,
+            selectedLabel = top?.navLabel ?: title,
             selectedItemFocusRequester = nav,
             contentFocusRequester = if (tabs != null) tabsFocus else if (sort != null) sortFocus else null,
             onItemClick = { label -> routeForNavLabel(label)?.let(onNavigate) },
@@ -361,8 +454,30 @@ fun WallPage(
     }
 }
 
+/** The picture a title lights the page with. */
+private val Content.picture: String? get() = posterUrl ?: backdropUrl
+
+/** A heading over a row or a wall on a service's page. */
+@Composable
+internal fun WallHeading(text: String, modifier: Modifier = Modifier, above: Dp = 16.dp) {
+    Text(text, color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 17.sp, lineHeight = 21.sp), fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = modifier.padding(top = above, bottom = 9.dp))
+}
+
+@Composable
+private fun GreyPoster(width: Dp) = Box(Modifier.size(width, width * 1.5f).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(WallCorner)))
+
+@Composable
+private fun GreyRow(width: Dp) = Row(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = WallGap), horizontalArrangement = Arrangement.spacedBy(WallGap)) { repeat(WALL_ACROSS) { GreyPoster(width) } }
+
+/** As [upDown], but only for presses that nothing inside has taken. */
+private fun Modifier.upDownAfter(up: () -> Unit, down: () -> Unit): Modifier = onKeyEvent { event ->
+    val act = if (event.key == Key.DirectionUp) up else if (event.key == Key.DirectionDown) down else return@onKeyEvent false
+    if (event.type == KeyEventType.KeyDown) act()
+    true
+}
+
 /** What the remote's up and down do here, instead of going to whatever is nearest. Both halves of a press are taken. */
-private fun Modifier.upDown(up: (() -> Unit)? = null, down: (() -> Unit)? = null): Modifier = onPreviewKeyEvent { event ->
+internal fun Modifier.upDown(up: (() -> Unit)? = null, down: (() -> Unit)? = null): Modifier = onPreviewKeyEvent { event ->
     val act = (if (event.key == Key.DirectionUp) up else if (event.key == Key.DirectionDown) down else null) ?: return@onPreviewKeyEvent false
     if (event.type == KeyEventType.KeyDown) act()
     true

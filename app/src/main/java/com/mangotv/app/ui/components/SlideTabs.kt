@@ -60,11 +60,11 @@ private val SlideSpec = tween<Float>(durationMillis = 420, easing = CubicBezierE
 /**
  * One choice out of a line of names (the web app's `SlideTabs`): the white pill on the chosen one slides to the next. The one the remote is on has a white ring;
  * OK chooses it. As one rounded bar, or with [separate] as a line of buttons of their own, which scrolls sideways to keep the one with the remote in the middle.
- * [requester] is the chosen one's. Left and right end at the first and the last.
+ * [requester] is the chosen one's. Left and right end at the first and the last, or go on to [before] and [after].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = Modifier, separate: Boolean = false, edge: Dp = 0.dp) {
+fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = Modifier, separate: Boolean = false, edge: Dp = 0.dp, before: FocusRequester? = null, after: FocusRequester? = null) {
     val names = choices.names
     var focused by remember { mutableIntStateOf(-1) }
     // where each is in the line (left and right edge), known once it is laid out
@@ -87,7 +87,7 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
         right.animateTo(place.second, SlideSpec)
     }
     val scroll = rememberScrollState()
-    val before = with(LocalDensity.current) { (if (separate) edge else BarPadding).toPx() } // what is left free before the first one
+    val room = with(LocalDensity.current) { (if (separate) edge else BarPadding).toPx() } // what is left free before the first one
     if (separate) KeepInMiddle(scroll, if (focused >= 0) focused else choices.chosen, places)
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
@@ -96,7 +96,7 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
                 .then(if (separate) Modifier.horizontalScroll(scroll) else Modifier)
-                .sidewaysStaysInside()
+                .sidewaysStaysInside(before, after)
                 .drawWithContent {
                     val corner = CornerRadius(size.height / 2f)
                     // the bar behind all of them, or a button behind each
@@ -137,7 +137,7 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
                     modifier = Modifier
                         .semantics { selected = index == choices.chosen }
                         .onPlaced { at ->
-                            val x = at.positionInParent().x + before
+                            val x = at.positionInParent().x + room
                             val edges = x to x + at.size.width
                             if (places[index] != edges) places[index] = edges
                         }
