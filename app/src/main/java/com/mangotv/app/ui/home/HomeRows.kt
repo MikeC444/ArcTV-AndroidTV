@@ -618,7 +618,7 @@ internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size
             if (looked !in own.take(3)) plays(listOf(looked))
         } finally {
             tell(false)
-            player.stop()
+            player.stop(box)
         }
     }
 }

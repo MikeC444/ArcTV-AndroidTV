@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
+import com.mangotv.app.data.trailer.LocalTrailerPlayer
 import com.mangotv.app.data.trailer.TrailerPlayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -144,13 +145,14 @@ private fun HomeEmptyScreen(onNavigate: (String) -> Unit) {
     }
 }
 
-/** The trailer player of Home, or of a film's page, and its settings. It goes when the page does, and when the app goes to the background; nothing plays unless the page is the one in front. */
+/** The trailer player for Home, or for a film's page, and its settings. Nothing plays unless the page is the one in front. It is the app's, which lets it go; one of the page's own goes with the page. */
 @Composable
 internal fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrailers {
     val context = LocalContext.current
     val repository = remember { (context.applicationContext as MangoTvApplication).container.trailerPreferencesRepository }
     val preferences by repository.preferences.collectAsStateWithLifecycle()
-    val player = remember { TrailerPlayer(context) }
+    val shared = LocalTrailerPlayer.current
+    val player = shared ?: remember { TrailerPlayer(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var inFront by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(lifecycle) {
@@ -158,13 +160,13 @@ internal fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrail
             if (event == Lifecycle.Event.ON_RESUME) inFront = true
             if (event == Lifecycle.Event.ON_PAUSE) {
                 inFront = false
-                player.release()
+                if (shared == null) player.release()
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            player.release()
+            if (shared == null) player.release()
         }
     }
     val autoplay = inFront && preferences?.autoplay == true

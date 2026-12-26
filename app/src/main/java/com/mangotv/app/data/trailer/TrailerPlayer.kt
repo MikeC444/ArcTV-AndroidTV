@@ -16,6 +16,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.ByteArrayInputStream
 import org.json.JSONArray
 
@@ -26,10 +27,13 @@ private const val PAGE_ASSET = "trailer_player.html"
 /** The player is let go this long after its last trailer: a web view is tens of megabytes, too much to keep on a Fire TV Stick for nothing. */
 private const val IDLE_RELEASE_MS = 45_000L
 
+/** The app's one [TrailerPlayer], made and let go by the navigation. Null outside the app (tests, previews): a page then makes its own. */
+val LocalTrailerPlayer = staticCompositionLocalOf<TrailerPlayer?> { null }
+
 /**
  * Plays a title's trailer inside the focused poster on Home or in the picture on a film's page, in YouTube's own embedded player (assets/trailer_player.html). It is only a picture with sound:
- * nothing in it can take the remote's focus. One player serves the whole of a page, so there is never more than one trailer, and it is made the first time
- * one is wanted.
+ * nothing in it can take the remote's focus. One player serves the whole app ([LocalTrailerPlayer]), so there is never more than one trailer. It is made the first
+ * time one is wanted, which takes a slow device many seconds; a page opened from another that had it finds it ready.
  *
  * An earlier attempt at this never got past YouTube's "video player configuration error" (error 152/153). That error means that the page the player is in does not
  * say which site it is, which a page loaded from a string or a file does not. This one is loaded from a normal https address (which the app itself answers, see
@@ -66,8 +70,9 @@ class TrailerPlayer(private val context: Context) {
         return true
     }
 
-    /** Stops and silences whatever plays. The player itself is kept for the next poster for a while. */
-    fun stop() {
+    /** Stops and silences what plays in [holder], and nothing when another place has the player by now. The player itself is kept for the next poster for a while. */
+    fun stop(holder: ViewGroup) {
+        if (webView?.parent.let { it != null && it !== holder }) return
         listener = null
         token++
         val view = webView ?: return
@@ -78,7 +83,7 @@ class TrailerPlayer(private val context: Context) {
         view.clearFocus()
     }
 
-    /** Lets the player and its memory go (Home was left, or the app went to the background). */
+    /** Lets the player and its memory go (nothing with trailers is in front any more, or the app went to the background). */
     fun release() {
         main.removeCallbacks(releaseWhenIdle)
         listener = null

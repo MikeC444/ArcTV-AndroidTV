@@ -17,8 +17,10 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 // It tells the app "playing" once the trailer plays with nothing of YouTube's on top, "ended" when it is over, "failed" when none of the ids plays,
 // after "why ..." with what was wrong with each. With goOn a trailer that was stopped goes on from there the next time, instead of from its start.
 var GIVE_UP_MS = 20000;   // not playing by then: the title's next trailer (a Fire TV Stick is slow to start one)
+var LAST_MS = 60000;      // the same for the last one, and for YouTube's player itself: there is nothing else to try, so a slow start is waited for
 var FELL_BACK_MS = 1800;  // many that won't play send no error: they start to load and fall back to "not started"
 var CLEAR_MS = 4000;      // YouTube lays its title and pause icon over the first seconds: they play out unseen and silent, behind the picture
+var AGAIN_MS = 1200;      // the same after a stall, once that long has passed: one that stutters would never get through them in one go
 var player = null, ready = false, noScript = false, job = null, timers = {}, left = {};
 
 function tell(what) { if (job && window.ArcTrailer) window.ArcTrailer.post(job.token + ":" + what); }
@@ -32,7 +34,7 @@ function arcPlay(token, ids, sound, goOn) {
   job = { token: token, ids: ids, at: -1, sound: sound, goOn: goOn, started: false, shown: false, loading: false, why: [] };
   if (ready) next();
   else if (noScript) fail("YouTube could not be reached");
-  else timer("ready", GIVE_UP_MS, function () { fail("YouTube's player did not start"); });
+  else timer("ready", LAST_MS, function () { fail("YouTube's player did not start"); });
 }
 function fail(reason) {
   if (!job) return;
@@ -63,12 +65,14 @@ function next() {
   job.at++;
   if (job.at >= job.ids.length) { fail(); return; }
   job.started = job.loading = false;
+  job.since = 0;
   player.mute();
   // (the seconds that play unseen are played once more, so that it comes on screen where it was)
   var from = job.goOn && left[job.ids[job.at]] || 0;
   player.loadVideoById({ videoId: job.ids[job.at], startSeconds: Math.max(0, from - CLEAR_MS / 1000) });
-  timer("giveUp", GIVE_UP_MS, function () { skip("not started in time"); });
+  waitFor("not started in time");
 }
+function waitFor(reason) { timer("giveUp", job.at === job.ids.length - 1 ? LAST_MS : GIVE_UP_MS, function () { skip(reason); }); }
 function show() {
   if (!job || job.shown) return;
   job.shown = true;
@@ -91,10 +95,11 @@ function onState(event) {
     job.started = true;
     stopTimer("giveUp");
     try { player.unloadModule("captions"); } catch (e) {} // YouTube turns them on by itself for a muted video
-    if (!job.shown) timer("clear", CLEAR_MS, show);
+    if (!job.since) job.since = Date.now();
+    if (!job.shown) timer("clear", Date.now() - job.since < CLEAR_MS ? CLEAR_MS : AGAIN_MS, show);
   } else if (!job.shown) {
     stopTimer("clear"); // it stalled while unseen: YouTube's icon starts over when it goes on
-    if (job.started) timer("giveUp", GIVE_UP_MS, function () { skip("it stalled"); });
+    if (job.started) waitFor("it stalled");
   }
   if (state === S.ENDED && job.started) { tell("ended"); job.goOn = false; delete left[job.ids[job.at]]; arcStop(); }
   if (state === S.PAUSED && job.started) player.playVideo();

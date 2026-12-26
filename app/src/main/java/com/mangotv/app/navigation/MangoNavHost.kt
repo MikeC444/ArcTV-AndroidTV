@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.MangoTvApplication
@@ -35,6 +39,8 @@ import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.profile.ActiveProfile
 import com.mangotv.app.data.profile.needsProfilePicker
 import com.mangotv.app.data.profile.visibleProfiles
+import com.mangotv.app.data.trailer.LocalTrailerPlayer
+import com.mangotv.app.data.trailer.TrailerPlayer
 import com.mangotv.app.ui.profiles.ProfilesScreen
 import com.mangotv.app.ui.auth.AuthGateScreen
 import com.mangotv.app.ui.auth.GateDestination
@@ -109,7 +115,20 @@ fun MangoNavHost() {
     // Provided here, above the nav graph, so every TvFocusSurface anywhere in the app (cards, buttons, nav
     // items) can play the nav/click sounds without each screen having to
     // thread UiSoundPlayer through its own parameters.
+    // One trailer player for every page, so a film opened from Home finds it ready. It goes with the app to the background, and below when something is to be played.
+    val trailerPlayer = remember { TrailerPlayer(context) }
+    val appLifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(appLifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) trailerPlayer.release() }
+        appLifecycle.addObserver(observer)
+        onDispose {
+            appLifecycle.removeObserver(observer)
+            trailerPlayer.release()
+        }
+    }
+
     CompositionLocalProvider(
+        LocalTrailerPlayer provides trailerPlayer,
         LocalUiSoundPlayer provides container.uiSoundPlayer,
         LocalCardActionsMenu provides cardActionsMenuState
     ) {
@@ -154,6 +173,10 @@ fun MangoNavHost() {
                 chosen = profilesState.chosen
             )
         val currentRoute = currentBackStackEntry?.destination?.route
+        LaunchedEffect(currentRoute) {
+            // the film needs the memory
+            if (currentRoute == MangoRoutes.SOURCES_PATTERN || currentRoute == MangoRoutes.PLAYER_PATTERN) trailerPlayer.release()
+        }
         LaunchedEffect(pickerWanted, currentRoute) {
             val route = currentRoute ?: return@LaunchedEffect
             if (pickerWanted && route != MangoRoutes.PROFILES && route != MangoRoutes.AUTH_GATE && !route.startsWith("auth/") && !route.startsWith("player/")) {
