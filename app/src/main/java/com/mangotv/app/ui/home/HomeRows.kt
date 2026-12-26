@@ -168,9 +168,12 @@ class HomeTrailers(val player: TrailerPlayer?, val autoplay: Boolean, val sound:
 /**
  * Glides item [index] to the start of the list (just inside its padding) and keeps it on course while other items change size on the way: a poster that is closing,
  * or a row whose description is folding away. (animateScrollToItem works its distance out once, at the start, and would end up beside it.)
+ *
+ * An item that is not laid out is jumped to, unless the one after it is and its own [height] in pixels is given: where it will come into sight is known then.
  */
-suspend fun LazyListState.glideToStart(index: Int, millis: Int = GLIDE_MS) {
-    fun at() = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset
+suspend fun LazyListState.glideToStart(index: Int, millis: Int = GLIDE_MS, height: Int? = null) {
+    fun offset(of: Int) = layoutInfo.visibleItemsInfo.firstOrNull { it.index == of }?.offset
+    fun at() = offset(index) ?: height?.let { offset(index + 1)?.minus(it) }
     if (at() == null) {
         scrollToItem(index)
         withFrameNanos { }

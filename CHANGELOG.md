@@ -6671,7 +6671,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** Done on a branch, built and unit-tested; not merged and not checked again on the device it was tried on.
+**Status:** Done on a branch, built and unit-tested; on main, except the glide to the first row of posters, which is on a branch.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
@@ -6686,7 +6686,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 **Issues discovered:** a debug build calls itself 0.1.0, so the server does not list the Streaming Catalogs addon to it (0.7.0 and up) and Home has no streaming tiles, unless the account is a developer's. A release is not affected.
 
-**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading.
+**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading. All streaming services' pages: up from the second row of posters the page jumped to the first in one frame, as the heading it rests on was not laid out yet; its height is known, so it now glides like the other rows (`glideToStart(height)`, with a test that failed before).
 
 ## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 

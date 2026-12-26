@@ -457,6 +457,37 @@ class ServicePageTest {
     }
 
     @Test
+    fun `up to the first posters the page glides, as between the others`() {
+        show("apple", "Apple TV+")
+        /** How far down the page a poster or the heading is; null when it is not laid out. */
+        fun down(label: String) = rule.onAllNodes(on(label)).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
+        val beside = interleaveTwo(addon.films, addon.shows)[1].title // (the one with the remote changes size)
+        fun up(times: Int, between: Long) {
+            press(Key.DirectionDown, 1 + times)
+            val seen = arrayListOf(down(beside))
+            repeat(times) { n ->
+                rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+                repeat((if (n == times - 1) 1200 else between).toInt() / 16) {
+                    settle(16)
+                    seen += down(beside)
+                }
+            }
+            focusIsOn(first)
+            // (above that it is wholly out of sight)
+            val steps = seen.filterNotNull().filter { it > -300f }.zipWithNext { before, after -> after - before }
+            assertTrue("only ever down, $times presses: $seen", steps.all { it >= -1f })
+            assertTrue("and never a jump, $times presses: $seen", steps.all { it < 110f })
+            val heading = down("Everything on Apple TV+")!!
+            assertTrue("the heading is under the top bar: $heading", heading in 130f..160f)
+            press(Key.DirectionUp)
+        }
+        press(Key.DirectionDown)
+        up(times = 1, between = 0)
+        up(times = 2, between = 1200)
+        up(times = 3, between = 130)
+    }
+
+    @Test
     fun `Apple - the pictures go on by themselves, and wait longer after a press`() {
         show("apple", "Apple TV+")
         val titles = List(8) { "originals T1-$it" }

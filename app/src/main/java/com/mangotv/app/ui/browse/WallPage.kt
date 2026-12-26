@@ -67,6 +67,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -301,9 +302,15 @@ fun WallPage(
     }
     // Another genre or sort: from the top again
     LaunchedEffect(listKey) { if (row != null) listState.scrollToItem(0) }
+    val density = LocalDensity.current
     LaunchedEffect(row) {
         val at = row ?: return@LaunchedEffect
-        if (at < 0 || heading.value + at == 0) listState.animateScrollToItem(0) else listState.glideToStart(heading.value + if (at == 0) 0 else at + 1)
+        when {
+            at < 0 || heading.value + at == 0 -> listState.animateScrollToItem(0)
+            // The first posters rest with their heading over them, which is out of sight on the way up from the second ones
+            at == 0 -> listState.glideToStart(heading.value, height = with(density) { HeadingAbove.roundToPx() + HeadingLine.roundToPx() + HeadingBelow.roundToPx() })
+            else -> listState.glideToStart(heading.value + at + 1)
+        }
     }
     LaunchedEffect(listState, rows.size, showing, read) {
         if (!showing) return@LaunchedEffect
@@ -358,7 +365,7 @@ fun WallPage(
                             Box(Modifier.fillMaxWidth().padding(bottom = UnderBar).upDownAfter(up = { toHead(if (tabs != null) tabsFocus else nav) }, down = ::downFromBand)) { own.content(door) }
                         }
                     }
-                    item(key = "heading") { WallHeading(top.heading, Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal), above = 4.dp) }
+                    item(key = "heading") { WallHeading(top.heading, Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal), above = HeadingAbove) }
                 } else item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                         Row(
@@ -459,10 +466,14 @@ fun WallPage(
 /** The picture a title lights the page with. */
 private val Content.picture: String? get() = posterUrl ?: backdropUrl
 
+private val HeadingAbove = 4.dp
+private val HeadingLine = 21.sp
+private val HeadingBelow = 9.dp
+
 /** A heading over a row or a wall on a service's page. */
 @Composable
 internal fun WallHeading(text: String, modifier: Modifier = Modifier, above: Dp = 16.dp) {
-    Text(text, color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 17.sp, lineHeight = 21.sp), fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = modifier.padding(top = above, bottom = 9.dp))
+    Text(text, color = TextPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 17.sp, lineHeight = HeadingLine), fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = modifier.padding(top = above, bottom = HeadingBelow))
 }
 
 @Composable
