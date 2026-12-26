@@ -16,12 +16,13 @@ import coil.request.ImageRequest
  * the right trade for that hardware.
  */
 @Composable
-fun rememberOpaqueImageRequest(url: String?): ImageRequest {
+fun rememberOpaqueImageRequest(url: String?, fades: Boolean = true): ImageRequest {
     val context = LocalContext.current
-    return remember(url) {
+    return remember(url, fades) {
         ImageRequest.Builder(context)
             .data(url)
             .bitmapConfig(Bitmap.Config.RGB_565)
+            .apply { if (!fades) crossfade(false) }
             .build()
     }
 }

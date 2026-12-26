@@ -106,6 +106,7 @@ class HomeRemoteTest {
 
     private fun row(id: String, name: String, shift: Int) = HomeSection(id, name, (catalogue.drop(shift) + catalogue.take(shift)))
 
+    private var posters: (Content) -> Content = { it }
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MangoTvApplication
     private val layout get() = app.container.layoutPreferencesRepository
     private val menu = CardActionsMenuState()
@@ -125,7 +126,7 @@ class HomeRemoteTest {
             if (input.inputMode == InputMode.Keyboard) MangoTvTheme { CompositionLocalProvider(LocalCardActionsMenu provides menu) {
                 Box(Modifier.fillMaxSize().background(MangoBackground)) {
                     HomeContent(
-                        state = HomeUiState.Success(hero, listOfNotNull(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).let { if (original) originalOrder(it) else it }, heroPending),
+                        state = HomeUiState.Success(hero, listOfNotNull(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).map { s -> if (s === tiles) s else s.copy(items = s.items.map(posters)) }.let { if (original) originalOrder(it) else it }, heroPending),
                         onNavigate = {}, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
                         trailers = HomeTrailers(null, autoplay = true, sound = true, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
                         original = original
@@ -138,7 +139,7 @@ class HomeRemoteTest {
         settle()
     }
 
-    private fun settle(millis: Long = 1500) {
+    private fun settle(millis: Long = 2100) { // (a poster waits, and longer for a picture that does not come, and then opens)
         rule.mainClock.advanceTimeBy(millis)
         rule.waitForIdle()
     }
@@ -220,6 +221,61 @@ class HomeRemoteTest {
         press(Key.DirectionLeft)
         focusIsOn("Rick and Morty")
         assertEquals(MangoDimens.ScreenPaddingHorizontal.value, onFocused().getUnclippedBoundsInRoot().left.value, 2f)
+    }
+
+    @Test
+    fun `a poster waits before it opens, and the tall picture is never seen in the wide frame`() {
+        // a red tall picture and a blue wide one
+        fun file(name: String, colour: Int, wide: Int, high: Int) = File.createTempFile(name, ".png").also { f ->
+            f.outputStream().use { Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }.toURI().toString()
+        val tall = file("tall", android.graphics.Color.RED, 200, 300)
+        val broad = file("wide", android.graphics.Color.BLUE, 480, 270)
+        posters = { it.copy(id = "x${it.id}", posterUrl = tall, backdropUrl = broad) }
+        showHome()
+        press(Key.DirectionDown, 3)
+        val looper = shadowOf(Looper.getMainLooper())
+        fun load() = repeat(10) { Thread.sleep(30); looper.idle(); settle(16) }
+        load()
+        settle()
+        val sizes = HomeSizes(960.dp, 540.dp)
+        fun frame() = onFocused().getUnclippedBoundsInRoot()
+        fun step(millis: Long) { settle(millis); looper.idle() }
+        val view = rule.activity.window.decorView
+        val page = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        fun red(): Boolean { // anywhere across the middle of the poster
+            rule.runOnUiThread { view.draw(Canvas(page)) }
+            val at = frame()
+            val y = (at.top.value + at.bottom.value).toInt()
+            return ((at.left.value * 2).toInt() + 10 until (at.right.value * 2).toInt() - 10 step 4).any { x -> page.getPixel(x.coerceIn(0, page.width - 1), y).let { android.graphics.Color.red(it) > 12 && android.graphics.Color.blue(it) < 250 } }
+        }
+        fun width() = (frame().right - frame().left).value
+        for (key in listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft)) {
+            rule.onRoot().performKeyInput { pressKey(key) }
+            step(500)
+            assertEquals("half a second later it is still a poster", sizes.panelWidth.value, width(), 1f)
+            repeat(20) { Thread.sleep(8); looper.idle() }
+            val seen = ArrayList<Pair<Int, Boolean>>()
+            repeat(75) { step(16); seen += width().toInt() to red() }
+            assertTrue("the tall one is there while it is narrow: $seen", seen.first().second)
+            assertTrue("never in a wider frame: $seen", seen.none { (width, red) -> red && width > sizes.panelWidth.value + 1 })
+            assertEquals("open: $seen", sizes.openWidth.value, width(), 2f)
+            assertTrue("and not at once: $seen", seen.count { it.first > sizes.panelWidth.value + 1 && it.first < sizes.openWidth.value - 2 } in 12..35)
+        }
+    }
+
+    @Test
+    fun `moving along a row the ones below it stay where they are`() {
+        showHome()
+        press(Key.DirectionDown, 3)
+        settle()
+        fun below() = rule.onNodeWithText("Popular Movies").getUnclippedBoundsInRoot().top.value
+        val before = below()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        repeat(100) {
+            settle(16)
+            assertEquals(before, below(), 1f)
+        }
     }
 
     @Test

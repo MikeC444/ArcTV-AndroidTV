@@ -2,6 +2,7 @@ package com.mangotv.app.ui.home
 
 import android.widget.FrameLayout
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -114,8 +115,17 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long the remote rests on a poster before it opens, so running along a row does not set every poster off. */
-private const val OPEN_MS = 170L
-private const val PANEL_MS = 300
+private const val OPEN_MS = 600L
+
+/** Its wide picture is fetched this long before, and waited for this long after, so that it is there when the poster opens. */
+private const val READY_MS = 400L
+private const val PATIENCE_MS = 700L
+
+/** Opening: first the wide picture comes over the tall one within the poster's own frame, and only then the frame grows, so the tall one is never seen in a wide frame. Closing is the same backwards. */
+private const val COVER_MS = 180
+private const val PANEL_MS = 560
+private const val CLOSE_MS = 300
+private const val UNCOVER_MS = 140
 private const val GLIDE_MS = 340
 
 /** How long a poster stays open before its trailer is fetched. Making the player is work a Fire TV Stick feels, so it waits for someone who really stopped here. */
@@ -133,6 +143,7 @@ private const val TILES_ACROSS = 6
 /** The row of tiles ends this far past its first and last one: room for a focused tile, and less than the gap, so nothing of the next one shows. */
 private val TileEdge = 12.dp
 private val PanelEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val OpenEasing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f)
 private val ChipColor = Color(0xDB08080A)
 private val PanelTextShadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 2f), 8f)
 
@@ -293,11 +304,18 @@ fun HomePanelRow(
     // the poster with the remote on it, and the one that is open: the same one a moment later. By id, so a row that changes underneath never opens another title
     var focusedId by remember { mutableStateOf<String?>(null) }
     var openId by remember { mutableStateOf<String?>(null) }
+    // the one that is about to open, and the one whose wide picture has come
+    var nextId by remember { mutableStateOf<String?>(null) }
+    var readyId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(focusedId) {
         val id = focusedId
         if (openId != id) openId = null
+        nextId = null
         if (id == null) return@LaunchedEffect
-        delay(OPEN_MS)
+        delay(OPEN_MS - READY_MS)
+        nextId = id
+        delay(READY_MS)
+        withTimeoutOrNull(PATIENCE_MS) { snapshotFlow { readyId == id }.first { it } }
         openId = id
     }
     LaunchedEffect(focusedId, fits) {
@@ -340,6 +358,8 @@ fun HomePanelRow(
                         content = content,
                         continueWatching = continueWatching,
                         open = content.id == openId,
+                        next = content.id == nextId,
+                        onReady = { readyId = content.id },
                         details = if (content.id == openId) details else null,
                         sizes = sizes,
                         trailers = trailers,
@@ -363,6 +383,8 @@ fun HomePanelRow(
         PanelInfo(
             content = openContent,
             details = details,
+            // moving along the row the room stays: it would fold away and be back each time, and the rows below with it
+            stays = focusedId != null,
             start = MangoDimens.ScreenPaddingHorizontal + if (fits && openIndex > 0) (sizes.panelWidth + PanelGap) * openIndex else 0.dp,
             width = sizes.openWidth
         )
@@ -371,8 +393,11 @@ fun HomePanelRow(
 
 /** The facts and the description of the open poster, under the row. The rows below move down to make room for it, and back up when nothing is open. */
 @Composable
-private fun PanelInfo(content: Content?, details: PanelDetails?, start: Dp, width: Dp) {
-    val room = animateFloatAsState(if (content != null) 1f else 0f, tween(PANEL_MS, easing = PanelEasing), label = "panelInfoRoom")
+private fun PanelInfo(content: Content?, details: PanelDetails?, stays: Boolean, start: Dp, width: Dp) {
+    var made by remember { mutableStateOf(false) }
+    if (content != null) made = true else if (!stays) made = false
+    val room = animateFloatAsState(if (made) 1f else 0f, if (made) tween(PANEL_MS, COVER_MS, OpenEasing) else tween(CLOSE_MS, easing = PanelEasing), label = "panelInfoRoom")
+    val words = animateFloatAsState(if (content != null) 1f else 0f, if (content != null) tween(PANEL_MS / 2, COVER_MS + PANEL_MS / 3) else tween(UNCOVER_MS), label = "panelInfoWords")
     // what was there stays until it has folded away
     var shown by remember { mutableStateOf<Triple<Content, PanelDetails?, Dp>?>(null) }
     if (content != null && (shown?.first != content || shown?.second != details || shown?.third != start)) shown = Triple(content, details, start)
@@ -387,7 +412,7 @@ private fun PanelInfo(content: Content?, details: PanelDetails?, start: Dp, widt
                 val child = measurable.measure(constraints.copy(minHeight = full, maxHeight = full))
                 layout(child.width, (full * room.value).roundToInt()) { child.place(0, 0) }
             }
-            .graphicsLayer { alpha = room.value * room.value }
+            .graphicsLayer { alpha = words.value }
     ) {
         Column(Modifier.offset(x = x).width(width).padding(top = 9.dp)) {
             Text(
@@ -417,6 +442,8 @@ private fun HomePanel(
     content: Content,
     continueWatching: Boolean,
     open: Boolean,
+    next: Boolean,
+    onReady: () -> Unit,
     details: PanelDetails?,
     sizes: HomeSizes,
     trailers: HomeTrailers,
@@ -427,8 +454,9 @@ private fun HomePanel(
     val menu = LocalCardActionsMenu.current
     val place = remember(sizes) { CardPlace(corner = 10.dp, restWidth = sizes.panelWidth) }
     // read while laying out and drawing only, so opening never recomposes the poster on every frame
-    val openness = animateFloatAsState(if (open) 1f else 0f, tween(PANEL_MS, easing = PanelEasing), label = "panelOpen")
-    val wide by remember { derivedStateOf { openness.value > 0f } }
+    val openness = animateFloatAsState(if (open) 1f else 0f, if (open) tween(PANEL_MS, COVER_MS, OpenEasing) else tween(CLOSE_MS, easing = PanelEasing), label = "panelOpen")
+    val cover = animateFloatAsState(if (open) 1f else 0f, if (open) tween(COVER_MS, easing = LinearEasing) else tween(UNCOVER_MS, CLOSE_MS - UNCOVER_MS / 2, LinearEasing), label = "panelCover")
+    val wide by remember { derivedStateOf { cover.value > 0f || openness.value > 0f } }
     val progress = content.watchProgress.takeIf { continueWatching }
 
     TvFocusSurface(
@@ -468,8 +496,9 @@ private fun HomePanel(
                 modifier = Modifier.align(Alignment.Center).padding(12.dp)
             )
         }
-        if (wide || open) {
-            Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = (openness.value * 1.6f).coerceAtMost(1f) }) {
+        if (wide || open || next) {
+            // solid, so that the tall poster is covered as well when the wide picture is late
+            Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = cover.value }.background(MangoSurface)) {
                 var playing by remember { mutableStateOf(false) }
                 if (open) PanelTrailer(content, content.trailerIds.ifEmpty { details?.trailerIds }, DpSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM), trailers, onPlaying = { playing = it }) else playing = false
                 // The trailer is under the picture, which fades away once it really plays (and is back the moment it ends)
@@ -480,10 +509,11 @@ private fun HomePanel(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.Center,
                     opaque = true,
+                    onReady = onReady,
                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture.value }
                 )
             }
-            WidePanelText(content, details, continueWatching, sizes, Modifier.fillMaxSize().graphicsLayer { alpha = openness.value * openness.value })
+            if (wide || open) WidePanelText(content, details, continueWatching, sizes, Modifier.fillMaxSize().graphicsLayer { alpha = openness.value * openness.value })
         }
 
         if (content.watched) {

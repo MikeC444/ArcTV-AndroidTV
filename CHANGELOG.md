@@ -6671,12 +6671,13 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** Done on a branch, built and unit-tested; on main, except the thumbs in Recommendations, which are on a branch.
+**Status:** Done on a branch, built and unit-tested; on main, except how Home's posters open and the thumbs in Recommendations, which are on a branch.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
 **Changes:**
 - Home's featured card is wider (26 dp from the sides instead of 56; its writing now starts where the rows do) and taller. Of the row under it only the top shows, so the streaming tiles are one press away instead of in full view. Its logo is a little larger.
+- Home's posters wait 0.6 s before they open (it was 0.17) and take 0.74 s for it (it was 0.3). The wide picture is fetched while they wait, and for at most 0.7 s more. The room for the description stays while the remote moves along a row, so the rows below do not fold up and down each time.
 - A title's page: the left column is 30 dp from the side instead of 56, and the picture or episodes have the room.
 - Movies, TV Shows and My List: a poster's name and facts rise from behind its lower edge. They were meant to fade in, but the animation was made with its end value and so never ran.
 - Prime Video's page: the large picture has a white outline while the remote is on Play or More info.
@@ -6686,7 +6687,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 **Issues discovered:** a debug build calls itself 0.1.0, so the server does not list the Streaming Catalogs addon to it (0.7.0 and up) and Home has no streaming tiles, unless the account is a developer's. A release is not affected.
 
-**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading. All streaming services' pages: up from the second row of posters the page jumped to the first in one frame, as the heading it rests on was not laid out yet; its height is known, so it now glides like the other rows (`glideToStart(height)`, with a test that failed before). Settings, Recommendations: the thumb on a rated poster was white on its white circle, as it took the surface's grey, which is a see-through white in the modern look (`SettingsLook.onAccent` now, with a test that looks at the picture).
+**Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading. Home: the tall poster showed in the middle of the frame while that grew; the wide picture now covers it first (`HomePanel`, with a test that failed before). All streaming services' pages: up from the second row of posters the page jumped to the first in one frame, as the heading it rests on was not laid out yet; its height is known, so it now glides like the other rows (`glideToStart(height)`, with a test that failed before). Settings, Recommendations: the thumb on a rated poster was white on its white circle, as it took the surface's grey, which is a see-through white in the modern look (`SettingsLook.onAccent` now, with a test that looks at the picture).
 
 ## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 
