@@ -1,7 +1,6 @@
 package com.mangotv.app.ui.home
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -10,10 +9,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import com.mangotv.app.R
 import com.mangotv.app.ui.theme.MangoSurface
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
@@ -222,8 +219,6 @@ fun HeroSection(
                 drawRect(Brush.verticalGradient(0f to MangoBackground.copy(alpha = 0.3f), 0.2f to Color.Transparent, 0.55f to Color.Transparent, 1f to MangoBackground.copy(alpha = 0.6f)))
             }
         )
-
-        Image(painterResource(R.drawable.arc_mark), contentDescription = null, modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 20.dp).size(28.dp))
 
         // Which title this is, out of how many. Only shown, not focusable: the card changes by itself, and a focus stop here would sit in the
         // way of the remote moving between the buttons and the rows below.

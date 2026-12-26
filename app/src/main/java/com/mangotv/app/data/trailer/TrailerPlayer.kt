@@ -113,7 +113,7 @@ class TrailerPlayer(private val context: Context) {
 
     /**
      * The poster of [title] whose trailer plays, or is still starting, was pressed: its page is about to open. The trailer goes back to its start and waits, silent and
-     * out of sight, for that page to play it ([carries]). The page then shows it from the start and at once, as nothing has to be loaded again.
+     * out of sight, for that page to play it ([carries]). The page then shows it from the start and sooner, as nothing has to be loaded again.
      */
     fun carry(title: String) {
         val view = webView ?: return

@@ -8,6 +8,8 @@
 <style>
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
 #player, iframe { position: absolute; inset: 0; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+/* a tap or a pointer on it would bring YouTube's buttons up */
+iframe { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -19,11 +21,11 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 var GIVE_UP_MS = 20000;   // not playing by then: the title's next trailer (a Fire TV Stick is slow to start one)
 var LAST_MS = 60000;      // the same for the last one, and for YouTube's player itself: there is nothing else to try, so a slow start is waited for
 var FELL_BACK_MS = 1800;  // many that won't play send no error: they start to load and fall back to "not started"
-var CLEAR_MS = 4000;      // YouTube lays its title and pause icon over the first seconds: they play out unseen and silent, behind the picture
+var CLEAR_MS = 4300;      // YouTube lays its title, buttons and pause icon over the first 4 seconds, and again after every jump: they play out unseen and silent, behind the picture
 var AGAIN_MS = 1200;      // the same after a stall, once that long has passed: one that stutters would never get through them in one go
 var AWAY_MS = 60000;      // out of sight for that long: it is paused
 var AWAY_RATE = 0.25;     // until then it plays on, silent and this slow: hardly any work, hardly any of it missed, and nothing of YouTube's comes over it again
-var AT_START_S = 1;       // carried to a film's page it is at its start until then
+var AT_START_S = 5;       // carried to a film's page it is still at its start until then: a jump back would only cost another CLEAR_MS
 var player = null, ready = false, noScript = false, job = null, timers = {}, left = {};
 
 function tell(what) { if (job && window.ArcTrailer) window.ArcTrailer.post(job.token + ":" + what); }
@@ -37,7 +39,7 @@ function arcPlay(token, ids, volume, goOn) {
   leave();
   stopTimers();
   if (ready) speed(1);
-  job = { token: token, ids: ids, at: -1, volume: volume, goOn: goOn, started: false, shown: false, away: false, paused: false, carried: false, restart: false, loading: false, why: [] };
+  job = { token: token, ids: ids, at: -1, volume: volume, goOn: goOn, started: false, shown: false, away: false, paused: false, carried: false, loading: false, why: [] };
   if (ready) next();
   else if (noScript) fail("YouTube could not be reached");
   else timer("ready", LAST_MS, function () { fail("YouTube's player did not start"); });
@@ -82,46 +84,40 @@ function waitFor(reason) { timer("giveUp", job.at === job.ids.length - 1 ? LAST_
 function show() {
   if (!job || job.shown) return;
   job.shown = true;
-  if (job.away) rest(); else if (job.restart) fromStart(); else reveal();
+  if (job.away) rest(); else reveal();
 }
 function reveal() {
+  speed(1);
   if (job.volume) fadeIn(0);
   tell("playing");
 }
 function speed(rate) { try { player.setPlaybackRate(rate); } catch (e) {} }
 function rest() {
   stopTimer("volume");
-  stopTimer("start");
   player.mute();
-  if (job.carried) toStart();
   speed(AWAY_RATE);
   timer("away", AWAY_MS, function () { job.paused = true; player.pauseVideo(); });
 }
-/** Its poster on Home was pressed: it waits at its start, unseen and silent, for the film's page to play it. One that is still starting goes on with that. */
+/** Its poster on Home was pressed: it goes to its start and waits there, unseen, silent and slow, for the film's page to play it. One that is still starting goes on with that. */
 function arcCarry() {
   if (!job) return;
   job.carried = job.away = true;
-  if (job.shown) rest();
+  rest();
+  if (job.shown && player.getCurrentTime() > AT_START_S) toStart();
 }
-/** The film's page plays the trailer that was carried to it: nothing is loaded again. */
+/** The jump brings YouTube's buttons up again: it is not to be shown until they are gone. */
+function toStart() {
+  job.shown = false;
+  job.since = 0;
+  timer("clear", CLEAR_MS, show); // (starts over when it plays again)
+  try { player.seekTo(0, true); } catch (e) {}
+}
+/** The film's page plays the trailer that was carried to it: nothing is loaded again. On screen at once, or when YouTube's buttons are gone. */
 function take(token, ids, at, volume, goOn) {
   stopTimer("away");
   job.token = token; job.ids = ids; job.at = at; job.volume = volume; job.goOn = goOn;
   job.carried = job.away = false;
-  job.restart = true;
-  speed(1);
-  if (job.shown) fromStart();
-}
-function toStart() { try { player.seekTo(0, true); } catch (e) {} }
-/** On screen once it really plays at its start. */
-function fromStart() {
-  job.restart = false;
-  var there = function () { return player.getPlayerState() === YT.PlayerState.PLAYING && player.getCurrentTime() <= AT_START_S; };
-  if (there()) return reveal();
-  toStart();
-  var tries = 0;
-  var look = function () { if (there() || ++tries > 80) reveal(); else timer("start", 50, look); };
-  timer("start", 50, look);
+  if (job.shown) reveal();
 }
 /** The trailer went out of sight, but may be back soon: it is kept ready. One that is still starting goes on with that. */
 function arcAway() {
@@ -135,8 +131,8 @@ function arcBack() {
   job.away = false;
   stopTimer("away");
   if (!job.shown) return;
-  speed(1);
   if (player.getPlayerState() === YT.PlayerState.PLAYING) return reveal();
+  speed(1);
   job.paused = job.shown = false;
   job.since = 0;
   waitFor("it did not go on");
