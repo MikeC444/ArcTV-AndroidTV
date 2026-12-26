@@ -5,20 +5,48 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mangotv.app.MangoTvApplication
 import com.mangotv.app.data.model.Content
-import com.mangotv.app.data.model.ContentType
+import com.mangotv.app.data.model.HomeSection
+import com.mangotv.app.data.provider.HomeRowPreferences
 import com.mangotv.app.data.provider.ProviderRegistry
+import com.mangotv.app.data.provider.StreamingService
 import com.mangotv.app.data.provider.blockedGenreSet
+import com.mangotv.app.data.provider.inUserOrder
+import com.mangotv.app.data.provider.streamingServiceById
+import com.mangotv.app.data.provider.visibleServices
 import com.mangotv.app.data.provider.withoutBlocked
+import com.mangotv.app.data.search.OnService
+import com.mangotv.app.data.search.SEARCH_ADDON_TIMEOUT_MS
+import com.mangotv.app.data.search.SearchFound
+import com.mangotv.app.data.search.SearchSection
+import com.mangotv.app.data.search.ServiceHits
+import com.mangotv.app.data.search.TitleSearch
+import com.mangotv.app.data.search.inOneList
+import com.mangotv.app.data.search.serviceSections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What a search that named a streaming service shows: titles under headings of their own, and what is said about them. */
+class ServiceAnswer(
+    val id: String,
+    val name: String,
+    val sections: List<SearchSection>,
+    /** That the title is not on it in this country. */
+    val note: String? = null,
+    /** An installed addon has the service, so it has a page with everything on it. */
+    val hasPage: Boolean = false,
+    /** Whose information it is where a title can be watched: that must be said. */
+    val credit: String? = null
+)
 
 sealed interface SearchUiState {
     data object Idle : SearchUiState
@@ -33,39 +61,31 @@ sealed interface SearchUiState {
         /** How many addons were asked for anime, how many of them failed, and whether every one has answered: a search that finds no anime still says so. */
         val animeAsked: Int = 0,
         val animeFailed: Int = 0,
-        val animeDone: Boolean = false
+        val animeDone: Boolean = false,
+        val query: String = "",
+        /** When set, its sections are what to show, and the lists above are not. */
+        val service: ServiceAnswer? = null
     ) : SearchUiState
     data class NoResults(val query: String) : SearchUiState
     data class Error(val message: String) : SearchUiState
 }
 
-/** How long Search waits for any one addon; a slow one is left behind instead of holding up everyone else's results. */
-const val SEARCH_ADDON_TIMEOUT_MS = 6_000L
+/** What there is to look at before anything is typed: Home's Popular row. */
+class SearchIdeas(val title: String, val items: List<Content>)
+
+private val POPULAR = Regex("^popular\\b", RegexOption.IGNORE_CASE)
+private const val IDEAS = 24
+
+/** Home's Popular row, or its first one if there is none by that name; null when Home has no rows. */
+internal fun searchIdeas(rows: List<HomeSection>, preferences: HomeRowPreferences, blocked: Set<String>): SearchIdeas? {
+    val shown = preferences.applyOrder(rows.withoutBlocked(blocked)).filter { it.id !in preferences.hiddenRowIds && it.items.isNotEmpty() }
+    val row = shown.find { POPULAR.containsMatchIn(it.title) } ?: shown.firstOrNull() ?: return null
+    return SearchIdeas(if (row.title.equals("Popular", ignoreCase = true)) "Popular right now" else row.title, row.items.distinctBy { it.id }.take(IDEAS))
+}
 
 /** The pause after the last typed letter before a search starts, and the fewest letters that start one (same as the web app). */
 const val SEARCH_TYPING_PAUSE_MS = 250L
 const val SEARCH_MIN_LETTERS = 2
-
-/** What the addons have said so far, merged into one list (addon order is stable, so rows don't jump about), split into movies and shows. */
-fun mergeSearchAnswers(answers: List<List<Content>?>): Pair<List<Content>, List<Content>> {
-    val merged = interleaveAnswers(answers.filterNotNull()).distinctBy { it.id }
-    return merged.filter { it.type == ContentType.MOVIE } to merged.filter { it.type == ContentType.TV_SHOW }
-}
-
-/** What the anime addons have said so far, merged the same way (addon order is stable). */
-fun mergeAnimeAnswers(answers: List<List<Content>?>): List<Content> = interleaveAnswers(answers.filterNotNull()).distinctBy { it.id }
-
-private fun <T> interleaveAnswers(lists: List<List<T>>): List<T> {
-    if (lists.size == 1) return lists[0]
-    val result = mutableListOf<T>()
-    val maxSize = lists.maxOfOrNull { it.size } ?: 0
-    for (i in 0 until maxSize) {
-        for (list in lists) {
-            if (i < list.size) result += list[i]
-        }
-    }
-    return result
-}
 
 /**
  * Search as you type, like the web app: a short pause after the last letter (from [SEARCH_MIN_LETTERS] letters) starts the search, every
@@ -77,6 +97,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     private val myListRepository = container.myListRepository
     private val blockedGenresRepository = container.blockedGenresRepository
     private val searchHistoryRepository = container.searchHistoryRepository
+    private val rowPreferences = container.homeRowPreferencesRepository
+    private val titleSearch = TitleSearch(container.whereToWatchRepository)
     private var blocked: Set<String> = blockedGenreSet(blockedGenresRepository.effectiveGenres.value)
 
     private val _uiState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
@@ -85,15 +107,19 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     /** The last few searches (newest first), shown under the bar while nothing is being searched. */
     val recents: StateFlow<List<String>> = searchHistoryRepository.recents
 
-    // Pristine (never-stamped) results from the latest answers -- currentResults() always re-derives from these rather than from whatever's
+    /** The streaming services an addon has titles for, as Home shows them. */
+    val services: StateFlow<List<StreamingService>> = combine(ProviderRegistry.providers, rowPreferences.preferences) { providers, prefs ->
+        visibleServices(inUserOrder(ProviderRegistry.streamingServices(providers), prefs.order), prefs.hiddenRowIds).mapNotNull(::streamingServiceById)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val homeRows = MutableStateFlow<List<HomeSection>?>(null)
+    /** Null while Home's rows are fetched, and with no titles when there are none. */
+    private val _ideas = MutableStateFlow<SearchIdeas?>(null)
+    val ideas: StateFlow<SearchIdeas?> = _ideas.asStateFlow()
+
+    // Pristine (never-stamped) results from the latest answers -- the state is always re-derived from these rather than from whatever's
     // already in _uiState, so a title removed from My List after being watched correctly loses its tick on the next re-publish.
-    private var rawMovies: List<Content> = emptyList()
-    private var rawTvShows: List<Content> = emptyList()
-    private var rawAnime: List<Content> = emptyList()
-    private var animeAsked: Int = 0
-    private var animeFailed: Int = 0
-    private var animePending: Int = 0
-    private var loading: Boolean = false
+    private var found: SearchFound? = null
 
     // Ids My List has marked watched -- drives the poster tick on search results too, not just My List's own screen.
     private var watchedIds: Set<String> = emptySet()
@@ -106,7 +132,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             blockedGenresRepository.effectiveGenres.collect { genres ->
                 blocked = blockedGenreSet(genres)
-                if (_uiState.value is SearchUiState.Results) _uiState.value = currentResults()
+                refresh()
             }
         }
         // Re-publishes the last results whenever watched status changes, so a title crossing the completion threshold (or being removed from
@@ -114,25 +140,71 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             myListRepository.items.collect { items ->
                 watchedIds = items.filter { it.watched }.map { it.id }.toSet()
-                if (_uiState.value is SearchUiState.Results) {
-                    _uiState.value = currentResults()
-                }
+                refresh()
             }
         }
     }
 
-    private fun Content.withWatchedFlag(): Content = if (id in watchedIds) copy(watched = true) else this
+    private fun refresh() {
+        synchronized(lock) {
+            found?.takeIf { _uiState.value is SearchUiState.Results || _uiState.value is SearchUiState.NoResults }?.let { _uiState.value = stateOf(it) }
+            publishIdeas()
+        }
+    }
 
-    private fun currentResults(): SearchUiState.Results =
-        SearchUiState.Results(
-            rawMovies.withoutBlocked(blocked).map { it.withWatchedFlag() },
-            rawTvShows.withoutBlocked(blocked).map { it.withWatchedFlag() },
-            loading,
-            anime = rawAnime.withoutBlocked(blocked).map { it.withWatchedFlag() },
-            animeAsked = animeAsked,
-            animeFailed = animeFailed,
-            animeDone = animePending == 0
+    /** Asks for [ideas]: the rows Home fetched last, else those of the first addon that has any. The original layout has no use for them. */
+    fun loadIdeas() {
+        if (homeRows.value != null) return
+        viewModelScope.launch {
+            val kept = runCatching { container.homeCacheRepository.read() }.getOrNull()?.second?.takeIf { rows -> rows.any { it.items.isNotEmpty() } }
+            homeRows.value = kept ?: ProviderRegistry.activeProviders().firstNotNullOfOrNull { provider ->
+                try {
+                    withTimeoutOrNull(SEARCH_ADDON_TIMEOUT_MS) { provider.getHomeSections().firstOrNull { rows -> rows.any { it.items.isNotEmpty() } } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+            }.orEmpty()
+            synchronized(lock) { publishIdeas() }
+        }
+    }
+
+    private fun publishIdeas() {
+        val rows = homeRows.value ?: return
+        val row = searchIdeas(rows, rowPreferences.preferences.value, blocked)
+        _ideas.value = SearchIdeas(row?.title.orEmpty(), row?.items.orEmpty().withWatchedFlags())
+    }
+
+    private fun List<Content>.withWatchedFlags(): List<Content> = map { if (it.id in watchedIds) it.copy(watched = true) else it }
+
+    private fun stateOf(found: SearchFound): SearchUiState {
+        val movies = found.movies.withoutBlocked(blocked)
+        val shows = found.tvShows.withoutBlocked(blocked)
+        val anime = found.anime.withoutBlocked(blocked)
+        val service = found.service?.let { answerOf(it, inOneList(it.asked.rest.ifEmpty { found.query }, listOf(anime, movies, shows)), found.loading) }
+        return when {
+            if (service != null) service.sections.isNotEmpty() else !found.empty -> SearchUiState.Results(
+                movies.withWatchedFlags(), shows.withWatchedFlags(), found.loading, anime.withWatchedFlags(), found.animeAsked, found.animeFailed, found.animeDone, found.query, service
+            )
+            found.loading -> SearchUiState.Searching
+            found.unreachable -> SearchUiState.Error("Couldn't reach your installed addons. Check your connection and try again.")
+            else -> SearchUiState.NoResults(found.query)
+        }
+    }
+
+    private fun answerOf(hits: ServiceHits, list: List<Content>, loading: Boolean): ServiceAnswer {
+        val asked = hits.asked
+        val where = hits as? ServiceHits.Where
+        return ServiceAnswer(
+            id = asked.service,
+            name = asked.name,
+            sections = serviceSections(hits, list, blocked).map { it.copy(items = it.items.withWatchedFlags()) },
+            note = if (where != null && !loading && OnService.HERE !in where.where.values) "We couldn't find \"${asked.rest}\" on ${asked.name} in your country." else null,
+            hasPage = hits is ServiceHits.Titles && asked.service in ProviderRegistry.streamingServices(),
+            credit = if (where?.looked == true) "Where to watch: JustWatch, through TMDB." else null
         )
+    }
 
     /** The text in the bar changed: search after a short pause (never for a single letter), and go back to the start page when it is emptied. */
     fun onQueryChanged(query: String) {
@@ -140,7 +212,10 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         val q = query.trim()
         if (q.isEmpty()) {
             searchJob?.cancel()
-            _uiState.value = SearchUiState.Idle
+            synchronized(lock) {
+                found = null
+                _uiState.value = SearchUiState.Idle
+            }
             return
         }
         if (q.length < SEARCH_MIN_LETTERS) return
@@ -169,98 +244,24 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     private fun search(query: String) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
+            val job = coroutineContext[Job]
             val providers = ProviderRegistry.activeProviders()
+            // Keep the old results up until the new ones arrive (no flash back to a spinner on every refinement).
+            val previous = _uiState.value
             if (providers.isEmpty()) {
+                found = null
                 _uiState.value = SearchUiState.NoResults(query)
                 return@launch
             }
-            // Keep the old results up until the new ones arrive (no flash back to a spinner on every refinement).
-            val previous = _uiState.value
             _uiState.value = if (previous is SearchUiState.Results) previous.copy(loading = true) else SearchUiState.Searching
-
-            val answers = arrayOfNulls<List<Content>>(providers.size)
-            var pending = providers.size
-            var failed = 0
-            // Anime has its own line, asked only of the addons that have anime catalogues: without one there is never an anime line.
-            val animeProviders = providers.filter { it.hasAnimeSearch }
-            val animeAnswers = arrayOfNulls<List<Content>>(animeProviders.size)
-            animeAsked = animeProviders.size
-            animePending = animeProviders.size
-            animeFailed = 0
-
-            // Called as each addon (or each of its catalogs) answers; every state change goes through the same lock.
-            fun publish() {
-                val (movies, shows) = mergeSearchAnswers(answers.toList())
-                val anime = mergeAnimeAnswers(animeAnswers.toList())
-                val stillAsking = pending > 0 || animePending > 0
-                loading = stillAsking
-                // Nothing in yet from the new search but older results are on screen: keep them (marked "still checking") rather than
-                // swapping them for a spinner, which would pull the rug from under a result the user is already moving onto.
-                if (movies.isEmpty() && shows.isEmpty() && anime.isEmpty() && stillAsking && previous is SearchUiState.Results) {
-                    _uiState.value = previous.copy(loading = true)
-                    return
-                }
-                rawMovies = movies
-                rawTvShows = shows
-                rawAnime = anime
-                _uiState.value = when {
-                    movies.isNotEmpty() || shows.isNotEmpty() || anime.isNotEmpty() -> currentResults()
-                    stillAsking -> SearchUiState.Searching
-                    failed == providers.size -> SearchUiState.Error("Couldn't reach your installed addons. Check your connection and try again.")
-                    else -> SearchUiState.NoResults(query)
-                }
-            }
-
-            coroutineScope {
-                providers.forEachIndexed { index, provider ->
-                    launch {
-                        try {
-                            val result = withTimeout(SEARCH_ADDON_TIMEOUT_MS) {
-                                provider.search(query) { partial ->
-                                    synchronized(lock) {
-                                        answers[index] = partial
-                                        publish()
-                                    }
-                                }
-                            }
-                            synchronized(lock) { answers[index] = result }
-                        } catch (e: TimeoutCancellationException) {
-                            synchronized(lock) { failed++ }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            synchronized(lock) { failed++ }
-                        }
-                        synchronized(lock) {
-                            pending--
-                            publish()
-                        }
-                    }
-                }
-                animeProviders.forEachIndexed { index, provider ->
-                    launch {
-                        try {
-                            val result = withTimeout(SEARCH_ADDON_TIMEOUT_MS) {
-                                provider.searchAnime(query) { partial ->
-                                    synchronized(lock) {
-                                        animeAnswers[index] = partial
-                                        publish()
-                                    }
-                                }
-                            }
-                            synchronized(lock) { animeAnswers[index] = result }
-                        } catch (e: TimeoutCancellationException) {
-                            synchronized(lock) { animeFailed++ }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            synchronized(lock) { animeFailed++ }
-                        }
-                        synchronized(lock) {
-                            animePending--
-                            publish()
-                        }
-                    }
+            titleSearch.run(providers, query, anyGenre = blocked.isEmpty()) { now ->
+                synchronized(lock) {
+                    if (job?.isActive == false) return@synchronized
+                    // Nothing in yet from the new search but older results are on screen: keep them (marked "still checking") rather than
+                    // swapping them for a spinner, which would pull the rug from under a result the user is already moving onto.
+                    if (now.empty && now.service == null && now.loading && previous is SearchUiState.Results) return@synchronized
+                    found = now
+                    _uiState.value = stateOf(now)
                 }
             }
         }

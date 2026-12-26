@@ -21,6 +21,8 @@ import com.mangotv.app.data.plus.PlusRepository
 import com.mangotv.app.data.profile.ProfileRepository
 import com.mangotv.app.data.recommend.PickedStateRepository
 import com.mangotv.app.data.search.SearchHistoryRepository
+import com.mangotv.app.data.search.WhereToWatchRepository
+import com.mangotv.app.data.network.WhereToWatchApiClient
 import com.mangotv.app.data.sync.ProfileSwitcher
 import com.mangotv.app.data.recommend.FeatureCacheRepository
 import com.mangotv.app.data.player.ExternalPlayerRepository
@@ -319,6 +321,15 @@ class AppContainer(context: Context) {
     val similarTitlesRepository: SimilarTitlesRepository by lazy {
         val api = SimilarTitlesApiClient()
         SimilarTitlesRepository(File(context.cacheDir, "similar")) { id, type -> api.similar(id, isTvShow = type == ContentType.TV_SHOW) }
+    }
+    /** Which titles are on a streaming service: a search such as "stranger things netflix". */
+    val whereToWatchRepository: WhereToWatchRepository by lazy {
+        val api = WhereToWatchApiClient()
+        WhereToWatchRepository(
+            region = { regionOf(Locale.getDefault()) },
+            popular = { service, type, providerId -> streamingTitlesRepository.page(service, type, 1, providerId).items },
+            ask = api::ask
+        )
     }
     /** What only one streaming service has: Disney+'s brands, Crunchyroll's week of new episodes. */
     val serviceGroupsRepository: ServiceGroupsRepository by lazy {

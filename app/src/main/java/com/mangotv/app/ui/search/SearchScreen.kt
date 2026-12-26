@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.navigation.MangoRoutes
 import com.mangotv.app.navigation.routeForNavLabel
@@ -99,6 +100,7 @@ fun SearchScreen(
     onNavigate: (String) -> Unit,
     viewModel: SearchViewModel = viewModel()
 ) {
+    if (!isOriginalLayout()) return SearchPage(viewModel, onNavigate)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -146,7 +148,7 @@ fun SearchScreen(
     // rather than only through focusProperties, because the results appear and swap asynchronously while the user is typing.
     fun goToResults(): Boolean {
         val results = uiState as? SearchUiState.Results ?: return false
-        if (results.movies.isEmpty() && results.tvShows.isEmpty()) return false
+        if (results.service == null && results.movies.isEmpty() && results.tvShows.isEmpty()) return false
         isEditing = false
         keyboardController?.hide()
         scope.launch {
@@ -322,10 +324,34 @@ fun SearchScreen(
                             }
                         }
                         is SearchUiState.Results -> {
+                            val service = state.service
+                            if (service != null) {
+                                service.note?.let { item(key = "service_note") { ServiceLine(it) } }
+                                service.sections.forEachIndexed { index, section ->
+                                    resultGrid(
+                                        keyPrefix = "service$index",
+                                        heading = section.title,
+                                        items = section.items,
+                                        posterScale = posterScale,
+                                        firstGridRowOfScreen = index == 0,
+                                        firstResultFocusRequester = firstResultFocusRequester,
+                                        onRowFocused = { focusedRowKey = it },
+                                        onUpFromFirstRow = { runCatching { fieldFocusRequester.requestFocus() } },
+                                        onOpen = ::navigateToContent
+                                    )
+                                }
+                                if (service.hasPage) item(key = "service_page") {
+                                    Box(Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal, vertical = 12.dp).onFocusChanged { if (it.hasFocus) focusedRowKey = "service_page" }) {
+                                        FilterPill(label = "See everything on ${service.name}", selected = false, onClick = { onNavigate(MangoRoutes.streaming(service.id)) })
+                                    }
+                                }
+                                service.credit?.let { item(key = "service_credit") { ServiceLine(it) } }
+                            }
                             val hasAnime = state.anime.isNotEmpty()
                             val hasMovies = state.movies.isNotEmpty()
                             // The anime line comes first, as on the web app.
-                            if (hasAnime) {
+                            if (service != null) Unit // everything found is under the headings above
+                            else if (hasAnime) {
                                 resultGrid(
                                     keyPrefix = "anime",
                                     heading = "Anime",
@@ -351,7 +377,7 @@ fun SearchScreen(
                                     }
                                 }
                             }
-                            if (hasMovies) {
+                            if (service == null && hasMovies) {
                                 resultGrid(
                                     keyPrefix = "movies",
                                     heading = "Movies",
@@ -364,7 +390,7 @@ fun SearchScreen(
                                     onOpen = ::navigateToContent
                                 )
                             }
-                            if (state.tvShows.isNotEmpty()) {
+                            if (service == null && state.tvShows.isNotEmpty()) {
                                 resultGrid(
                                     keyPrefix = "tv",
                                     heading = "TV Shows",
@@ -424,6 +450,10 @@ fun SearchScreen(
         )
     }
 }
+
+/** A line about the streaming service that the search named. */
+@Composable
+private fun ServiceLine(text: String) = Text(text, color = TextSecondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal, vertical = 8.dp))
 
 /** A titled, wrapping poster grid (Movies / TV Shows): GRID_COLUMNS posters per row, no sideways scrolling to see every match. */
 private fun androidx.compose.foundation.lazy.LazyListScope.resultGrid(

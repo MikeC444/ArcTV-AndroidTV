@@ -2,6 +2,7 @@ package com.mangotv.app.ui.search
 
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.ContentType
+import com.mangotv.app.data.search.mergeAnimeAnswers
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

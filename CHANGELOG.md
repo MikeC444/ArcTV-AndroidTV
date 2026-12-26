@@ -6606,3 +6606,23 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** none in released code.
 
 **Issues fixed:** none that were in a released version.
+
+## Post-Milestone-206 -- TV: Search with names at the left and pictures at the right, and searches that name a streaming service
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Sixth group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: the Search page's two columns, "Search understands streaming services"). The new page is for the Modern layout; with Original chosen Search looks as in 0.7.1. Searches that name a service work in both.
+
+**Changes:**
+- `SearchPage.kt` / `SearchSide.kt` (new): the field with a list under it at the left, `WideTile`s three across at the right. Before a search the list has the last five searches and the streaming services, and the wall has Home's Popular row; then the names of the first ten results, and all of them in one wall, best match first. A name and its picture light up together. Right from a name goes to its picture and left back to it; Back from a title finds the same place again.
+- The page opens with the remote on the field, and the keyboard still only opens on OK. A recent search is removed by holding OK, as before; "Clear recent searches" is a line of the list.
+- When a slower addon's answer moves the title the remote is on, the remote goes along; when it goes away, to what is in its place.
+- `ServiceQuery.kt` (new) finds a service at the start or end of a search, with the web app's rules: "netflix" and "netflix movies" list what is on it, "stranger things netflix" looks for the title and puts what is on Netflix first. Words that are also ordinary ones ("max", "discovery") first check whether the whole search is a title.
+- `WhereToWatchRepository` (new) asks the web app's own open server (`/api/where-to-watch`; nothing on the backend changes) and keeps the answers while the app is open. When it cannot say, the installed addons' lists decide. JustWatch is credited under the results, as its terms ask.
+- `TitleSearch.kt` (new) has the asking of the addons that was in `SearchViewModel`, which now only turns what was found into what shows. `WideTile` can be `lit` from elsewhere.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `ServiceSearchTest` (the web app's own cases for services and best matches, and searches with made-up addons), `SearchPageTest` (the page with the keys of a remote) and `SearchScreenTest` (from typing to results in both layouts). Two older tests only got an import, as the functions they test moved. The pictures were made with real titles and are desktop renders. Not tested: the Fire TV's own on-screen keyboard and voice typing, and how smooth the page is on a Fire TV Stick.
+
+**Issues discovered:** in the original layout, coming back to Search from a title shows the results with an empty field. It was so before and is left as it is.
+
+**Issues fixed:** none that were in a released version.

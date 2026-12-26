@@ -3,6 +3,7 @@ package com.mangotv.app.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,18 +65,19 @@ internal fun wideTileFacts(content: Content, details: PanelDetails?): String = l
 ).joinToString("  •  ")
 
 /**
- * A landscape picture with its title's logo (the web app's `WideTile`): "More like this" on a title's page. The one the remote is on has the white edge, grows a
- * little and shows a line of facts under its logo. Holding OK opens its menu. The place it is put in says how large it is.
+ * A landscape picture with its title's logo (the web app's `WideTile`): "More like this" on a title's page, and Search. The one the remote is on has the white edge, grows a
+ * little and shows a line of facts under its logo. Holding OK opens its menu. The place it is put in says how large it is. A [lit] one is pointed at from somewhere
+ * else (its name in Search's list): it shows the same, with a thinner edge and without growing.
  */
 @Composable
-fun WideTile(content: Content, onClick: () -> Unit, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit = {}) {
+fun WideTile(content: Content, onClick: () -> Unit, modifier: Modifier = Modifier, lit: Boolean = false, onFocusChanged: (Boolean) -> Unit = {}) {
     val menu = LocalCardActionsMenu.current
     val place = remember { CardPlace(WideTileCorner) }
     var focused by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var rested by remember { mutableStateOf(false) }
-    LaunchedEffect(focused) {
-        if (!focused) {
+    LaunchedEffect(focused || lit) {
+        if (!focused && !lit) {
             open = false
             return@LaunchedEffect
         }
@@ -148,6 +150,7 @@ fun WideTile(content: Content, onClick: () -> Unit, modifier: Modifier = Modifie
             maxLines = 1,
             modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = facts.value }.padding(start = 11.dp, bottom = 7.dp).height(14.dp)
         )
+        if (lit && !focused) Box(Modifier.fillMaxSize().border(1.5.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(WideTileCorner)))
         if (content.watched) {
             Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).background(WatchedGreen, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))

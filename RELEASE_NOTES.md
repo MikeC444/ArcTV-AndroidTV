@@ -24,6 +24,8 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Just want movies, or just series? Every streaming page now lets you choose.
 - All-new movie and show pages: everything you can do on the left, big pictures and episodes on the right.
 - Press right and you're on your next episode. Tick off one, or a whole season, in a single press!
+- A brand-new Search: names on the left, big pictures on the right, and something popular to watch before you even type.
+- Search speaks streaming! Try "netflix", or "stranger things netflix" to see right away if it's on there.
 - Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
