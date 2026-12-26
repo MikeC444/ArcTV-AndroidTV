@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mangotv.app.MangoTvApplication
 import com.mangotv.app.data.history.ContinueWatchingEntry
 import com.mangotv.app.data.history.EpisodeStatus
+import com.mangotv.app.data.layout.LayoutChoice
 import com.mangotv.app.data.history.episodeKey
 import com.mangotv.app.data.model.Episode
 import com.mangotv.app.data.model.Season
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.toList
@@ -75,6 +77,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     private val blockedGenresRepository = (application as MangoTvApplication).container.blockedGenresRepository
     private val feedbackRepository = (application as MangoTvApplication).container.feedbackRepository
     private val plusRepository = (application as MangoTvApplication).container.plusRepository
+    private val layoutPreferences = (application as MangoTvApplication).container.layoutPreferencesRepository
     private val episodeHistoryRepository = (application as MangoTvApplication).container.episodeHistoryRepository
     private val continueWatchingSyncRepository = (application as MangoTvApplication).container.continueWatchingSyncRepository
 
@@ -99,6 +102,9 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     // for both the initial _uiState value below and rawContent, rather than
     // calling consume() twice and losing the preview the second time.
     private val pendingPreview: Content? = PendingDetailCache.consume(contentId)
+
+    /** What the page before this one already knew of the title, for the outline that shows while its details are looked up. */
+    val preview: Content? get() = pendingPreview
 
     private val _uiState = MutableStateFlow<DetailUiState>(
         pendingPreview?.let { DetailUiState.Success(it, similar = null) } ?: DetailUiState.Loading
@@ -368,14 +374,12 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     }
 
     /**
-     * "You May Also Like": what the web app's server says is most like the title (see [moreLikeThis]). Not asked for on a show with a list of
-     * episodes: its page does not show the row.
+     * "You May Also Like" ("More like this" in the modern layout): what the web app's server says is most like the title (see [moreLikeThis]). In the
+     * original layout it is not asked for on a show with a list of episodes, whose page does not show it there; should the layout be changed, it still is.
      */
     private suspend fun loadSimilar(providers: List<CatalogProvider>, detail: Content) {
         if (detail.type == ContentType.TV_SHOW && detail.seasons.isNotEmpty()) {
-            rawSimilar = emptyList()
-            publish()
-            return
+            layoutPreferences.choice.first { it == LayoutChoice.MODERN }
         }
         // The addon the title came from, or whichever is first when that one has since been removed
         val provider = providers.find { it.id == providerId } ?: providers.first()

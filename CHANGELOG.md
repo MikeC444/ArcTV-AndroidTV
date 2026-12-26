@@ -6584,3 +6584,25 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** in tests, a list that looks ahead spins until the test's clock has caught up with the real one; `ServicePageTest` sets its clock ahead, which took it from minutes to seconds. The older screen tests could do the same.
 
 **Issues fixed:** none that were in a released version.
+
+## Post-Milestone-205 -- TV: a title's page with its menu at the left and its episodes or picture at the right
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Fifth group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: the title page's two columns, "More like this" on shows). Modern layout only: with Original chosen the title page of 0.7.1 is what shows.
+
+**Changes:**
+- `TitlePage.kt` (new): the column at the left stays while the part at the right scrolls. Right from the menu goes to the episode Play would start (a film: to the first of "More like this"), left goes back to where the menu was left; the episode before the one with the remote stays in sight. Back from an episode or another title finds the same place and season again.
+- `TitleMenu.kt` (new): logo, facts, description, the menu (the rows of the poster menu) and the cast under Like and Not for me. A film's release date comes last in its line, so nothing moves when it arrives. When the cast does not fit, the column moves up for it. Names without photos or parts are a line of text the remote passes over.
+- `TitleEpisodes.kt` (new): seasons in one line, "Mark season watched", and a row for each episode with its own watched button. The menu for an episode (hold OK, or Menu) is the one the original page has.
+- Shows with episodes have "More like this" too, after the last episode. As that can be a long way down, their menu has an entry that goes straight to it. `DetailViewModel` only asks for it when the layout is Modern.
+- `WideTile.kt` (new): the 16:9 picture with a logo, also meant for Search. `SoftBackdrop.kt` (new): the soft picture behind the page is softened once at a tiny size and then only drawn large, so there is no blur while the page is shown.
+- `TitlePageSkeleton`: while a title is looked up its page shows its own picture and logo, when known, with still grey boxes.
+- `SlideTabs` can have other room after its last name than before its first.
+- Not taken over from the web: Download and the on-screen Back button (the remote has one), and the trailer that starts by itself in a film's picture. That one waits until the trailers on Home are known to run smoothly on a real Fire TV Stick; the Trailer button works as before.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `TitlePageTest` (a film, a show, very many seasons, ticking off, Resume, coming back, nothing like it, no Plus, no pictures, with the keys of a remote). The pictures were made with real titles and are desktop renders. Not measured: how smooth the page is on a Fire TV Stick. Not tested: the whole way from Home through the page to playback on a device.
+
+**Issues discovered:** none in released code.
+
+**Issues fixed:** none that were in a released version.

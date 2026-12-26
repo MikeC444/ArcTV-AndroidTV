@@ -248,36 +248,49 @@ private fun MenuPicture(content: Content, details: PanelDetails?) {
 
 /** Play, or Resume: the white one. */
 @Composable
-private fun PlayRow(label: String, focusRequester: FocusRequester, onClick: () -> Unit) {
+internal fun PlayRow(label: String, focusRequester: FocusRequester, onClick: () -> Unit, modifier: Modifier = Modifier, onFocusChanged: (Boolean) -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
     TvFocusSurface(
         onClick = onClick,
-        modifier = Modifier.padding(3.dp).focusRing(corner = 9.dp) { if (focused) 1f else 0f }.fillMaxWidth().height(RowHeight),
+        modifier = modifier.padding(3.dp).focusRing(corner = 9.dp) { if (focused) 1f else 0f }.fillMaxWidth().height(RowHeight),
         shape = RoundedCornerShape(9.dp),
         backgroundColor = Color.White,
         borderWidth = 0.dp,
         focusedScale = 1f,
         focusedElevation = 0f,
         focusRequester = focusRequester,
-        onFocusChanged = { focused = it },
+        onFocusChanged = { focused = it; onFocusChanged(it) },
         bringIntoViewOnFocus = false
     ) { RowContent(HeroIcons.Play, label, Color.Black, FontWeight.Bold, start = 8) }
 }
 
+/** [dimmed] looks switched off, but the remote can still land on it, and pressing it says why. */
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, plus: Boolean = false, ink: Color = Color.White) {
+internal fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    on: Boolean = false,
+    plus: Boolean = false,
+    ink: Color = Color.White,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    dimmed: Boolean = false,
+    onFocusChanged: (Boolean) -> Unit = {}
+) {
     var focused by remember { mutableStateOf(false) }
     TvFocusSurface(
         onClick = onClick,
-        modifier = Modifier.padding(vertical = 1.dp).fillMaxWidth().height(RowHeight),
+        modifier = modifier.padding(vertical = 1.dp).fillMaxWidth().height(RowHeight),
         shape = RoundedCornerShape(9.dp),
         backgroundColor = Color.White.copy(alpha = if (focused) 0.18f else if (on) 0.1f else 0f),
         borderColor = Color.White,
         borderWidth = 2.5.dp,
         focusedScale = 1f,
         focusedElevation = 0f,
-        onFocusChanged = { focused = it }
-    ) { RowContent(icon, label, ink, if (on || focused) FontWeight.Bold else FontWeight.SemiBold, plus) }
+        focusRequester = focusRequester,
+        onFocusChanged = { focused = it; onFocusChanged(it) }
+    ) { RowContent(icon, label, if (dimmed) ink.copy(alpha = 0.45f) else ink, if (on || focused) FontWeight.Bold else FontWeight.SemiBold, plus) }
 }
 
 @Composable

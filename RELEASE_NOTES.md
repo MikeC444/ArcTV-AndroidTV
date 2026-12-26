@@ -22,11 +22,13 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Every streaming service has its own page now: its logo, its colours, and a row you'll find nowhere else.
 - Explore Pixar and Marvel, pick your fear on Shudder, or see this week's new episodes on Crunchyroll!
 - Just want movies, or just series? Every streaming page now lets you choose.
+- All-new movie and show pages: everything you can do on the left, big pictures and episodes on the right.
+- Press right and you're on your next episode. Tick off one, or a whole season, in a single press!
 - Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
 - Picked for you just got a lot smarter: it now finds titles truly like the ones you love, even beyond your Home rows.
-- "You May Also Like" on a movie's page now shows movies that really are like it.
+- Loved it? "More like this" now finds titles that truly are, on movies and shows alike.
 - Continue Watching tells you exactly where you are, down to the minutes left.
 - Surround sound that stays: 5.1 now wakes up for every video in the VLC player, with no more restarting the app.
 - Pressing a direction on the remote can no longer close the app when focus has nowhere to go.

@@ -57,6 +57,7 @@ import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.model.HomeSection
 import com.mangotv.app.data.recommend.Feedback
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.trailer.TrailerLauncher
 import com.mangotv.app.navigation.MangoRoutes
 import com.mangotv.app.navigation.routeForNavLabel
@@ -87,6 +88,7 @@ fun DetailScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val context = LocalContext.current
+    val original = isOriginalLayout()
 
     Box(
         modifier = modifier
@@ -94,7 +96,7 @@ fun DetailScreen(
             .background(MangoBackground)
     ) {
         when (val state = uiState) {
-            is DetailUiState.Loading -> HomeLoadingSkeleton()
+            is DetailUiState.Loading -> if (original) HomeLoadingSkeleton() else TitlePageSkeleton(viewModel.preview, onNavigate)
             is DetailUiState.Error -> FullScreenErrorState(
                 message = state.message,
                 onRetry = viewModel::load
@@ -109,7 +111,35 @@ fun DetailScreen(
                 val trailerState by viewModel.trailerState.collectAsStateWithLifecycle()
                 val foundTrailer = trailerState as? TrailerState.Found
                 val releaseDateState by viewModel.releaseDateState.collectAsStateWithLifecycle()
-                DetailContent(
+                // Hands the trailer off to whichever app the user picks rather than playing it in-app -- see TrailerLauncher's own kdoc for why
+                // MangoTV stopped trying to play YouTube video itself. Pressed before one is found, it says why nothing opened.
+                val onTrailer = {
+                    when {
+                        foundTrailer != null -> TrailerLauncher.launch(context, foundTrailer.youtubeVideoId)
+                        trailerState == TrailerState.NotFound -> Toast.makeText(context, "No trailer found for this title", Toast.LENGTH_SHORT).show()
+                        else -> Toast.makeText(context, "Looking for a trailer\u2026", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                if (!original) TitlePage(
+                    content = state.content,
+                    similar = state.similar,
+                    onNavigate = onNavigate,
+                    isInMyList = isInMyList,
+                    onToggleMyList = viewModel::toggleMyList,
+                    onToggleWatched = viewModel::toggleWatched,
+                    feedback = feedback,
+                    hasPlus = hasPlus,
+                    plusAskEligible = plusAskEligible,
+                    onFeedback = viewModel::toggleFeedback,
+                    resumeEntry = resumeEntry,
+                    episodeStatuses = episodeStatuses,
+                    onSetEpisodeWatched = viewModel::setEpisodeWatched,
+                    onSetSeasonWatched = viewModel::setSeasonWatched,
+                    lastStreamIdFor = viewModel::lastStreamIdFor,
+                    onTrailer = onTrailer,
+                    trailerReady = foundTrailer != null,
+                    releaseDateState = releaseDateState
+                ) else DetailContent(
                     content = state.content,
                     similar = state.similar,
                     onNavigate = onNavigate,
@@ -127,16 +157,7 @@ fun DetailScreen(
                     lastStreamIdFor = viewModel::lastStreamIdFor,
                     releaseDateState = releaseDateState,
                     // The button is always there, dimmed until a lookup has found a trailer (trailerReady).
-                    // Hands the trailer off to whichever app the user picks rather than playing it in-app --
-                    // see TrailerLauncher's own kdoc for why MangoTV stopped trying to play YouTube video itself.
-                    // Pressed before one is found, it says why nothing opened.
-                    onTrailer = {
-                        when {
-                            foundTrailer != null -> TrailerLauncher.launch(context, foundTrailer.youtubeVideoId)
-                            trailerState == TrailerState.NotFound -> Toast.makeText(context, "No trailer found for this title", Toast.LENGTH_SHORT).show()
-                            else -> Toast.makeText(context, "Looking for a trailer\u2026", Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onTrailer = onTrailer,
                     trailerReady = foundTrailer != null
                 )
             }

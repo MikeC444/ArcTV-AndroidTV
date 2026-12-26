@@ -60,11 +60,11 @@ private val SlideSpec = tween<Float>(durationMillis = 420, easing = CubicBezierE
 /**
  * One choice out of a line of names (the web app's `SlideTabs`): the white pill on the chosen one slides to the next. The one the remote is on has a white ring;
  * OK chooses it. As one rounded bar, or with [separate] as a line of buttons of their own, which scrolls sideways to keep the one with the remote in the middle.
- * [requester] is the chosen one's. Left and right end at the first and the last, or go on to [before] and [after].
+ * [edge] is what is free before the first of them and [endEdge] after the last. [requester] is the chosen one's. Left and right end at the first and the last, or go on to [before] and [after].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = Modifier, separate: Boolean = false, edge: Dp = 0.dp, before: FocusRequester? = null, after: FocusRequester? = null) {
+fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = Modifier, separate: Boolean = false, edge: Dp = 0.dp, endEdge: Dp = edge, before: FocusRequester? = null, after: FocusRequester? = null) {
     val names = choices.names
     var focused by remember { mutableIntStateOf(-1) }
     // where each is in the line (left and right edge), known once it is laid out
@@ -129,7 +129,7 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
                         drawContext.canvas.restore()
                     }
                 }
-                .padding(horizontal = if (separate) edge else BarPadding, vertical = if (separate) 0.dp else BarPadding)
+                .padding(start = if (separate) edge else BarPadding, end = if (separate) endEdge else BarPadding, top = if (separate) 0.dp else BarPadding, bottom = if (separate) 0.dp else BarPadding)
         ) {
             names.forEachIndexed { index, name ->
                 TvFocusSurface(

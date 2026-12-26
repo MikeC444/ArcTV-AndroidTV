@@ -340,7 +340,7 @@ private fun EpisodeCard(episode: Episode, status: EpisodeStatus?, compact: Boole
  * would otherwise press the first row as it is released); with a touch long-press, which has no release, a short delay does the same.
  */
 @Composable
-private fun EpisodeActionsDialog(
+internal fun EpisodeActionsDialog(
     episode: Episode,
     watched: Boolean,
     seasonWatched: Boolean,
