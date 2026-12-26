@@ -14,33 +14,9 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
-- A brand-new Home: a big featured card glowing in the colours of its picture, with your streaming services right underneath.
-- Miss the classic look? Switch between Modern and Original any time in Settings, Layout.
-- Posters come alive: stop on one and it opens wide with its logo, rating and story.
-- Movies, TV Shows and My List are now a wall of big posters, and the whole page glows in the colours of the one you're on.
-- Every genre in one line, and sorting right beside the title. Slide, press OK, done!
-- Every streaming service has its own page now: its logo, its colours, and a row you'll find nowhere else.
-- Explore Pixar and Marvel, pick your fear on Shudder, or see this week's new episodes on Crunchyroll!
-- Just want movies, or just series? Every streaming page now lets you choose.
-- All-new movie and show pages: everything you can do on the left, big pictures and episodes on the right.
-- Press right and you're on your next episode. Tick off one, or a whole season, in a single press!
-- A brand-new Search: names on the left, big pictures on the right, and something popular to watch before you even type.
-- Search speaks streaming! Try "netflix", or "stranger things netflix" to see right away if it's on there.
-- How do you want to watch? Pick 4K, 1080p or 720p from big tiles, press OK, and the best one plays!
-- The built-in player has a sleek new look: one floating bar, a bright picture, and subtitles that move out of the way!
-- Who's watching? Every profile now glows in its own colours, on a page as good-looking as the rest!
-- Settings is now one page of bright tiles that show what you've chosen, right at a glance.
-- Signing in is a breeze: scan a code with your phone, or log in and sign up on one beautiful page.
-- Forgot your password? Scan a code right from the sign-in page and pick a new one on your phone.
-- Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
-- Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
-- A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
-- Picked for you just got a lot smarter: it now finds titles truly like the ones you love, even beyond your Home rows.
-- Loved it? "More like this" now finds titles that truly are, on movies and shows alike.
-- Continue Watching tells you exactly where you are, down to the minutes left.
-- Surround sound that stays: 5.1 now wakes up for every video in the VLC player, with no more restarting the app.
-- Pressing a direction on the remote can no longer close the app when focus has nowhere to go.
-- Fewer crashes and freezes on TVs with little memory: Home uses far less memory, and sign-in and the streaming tiles are fixed.
+- A whole new layout! Home, Movies, TV Shows, Search and more have a fresh new look.
+- Prefer the classic look? Switch back to Original any time in Settings, Layout.
+- Plus smarter suggestions, trailers right inside the posters, easier sign-in, and fewer crashes.
 
 ## 0.7.1
 
