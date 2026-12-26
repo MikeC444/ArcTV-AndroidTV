@@ -135,6 +135,9 @@ android {
             // lib/x86_64/libtorrent4j.so from the libtorrent4j-linux jar and pass its folder, e.g.
             //   ./gradlew :app:testDebugUnitTest -PtorrentNativeDir=/path/to/folder
             all { test ->
+                // Robolectric fetches its Android itself, not through Gradle, and Maven Central sometimes refuses GitHub's machines, which failed every test that
+                // draws a screen. This is Google's mirror of Maven Central.
+                test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
                 (project.findProperty("screenshotOut") as String?)?.let { test.systemProperty("screenshot.out", it) }
                 (project.findProperty("posterDir") as String?)?.let { test.systemProperty("poster.dir", it) }
                 (project.findProperty("torrentNativeDir") as String?)?.let { test.jvmArgs("-Djava.library.path=$it") }
