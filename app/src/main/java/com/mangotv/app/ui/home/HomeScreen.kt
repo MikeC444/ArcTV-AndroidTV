@@ -144,9 +144,9 @@ private fun HomeEmptyScreen(onNavigate: (String) -> Unit) {
     }
 }
 
-/** Home's trailer player and settings. The player goes when Home does, and when the app goes to the background; nothing plays unless Home is the screen in front. */
+/** The trailer player of Home, or of a film's page, and its settings. It goes when the page does, and when the app goes to the background; nothing plays unless the page is the one in front. */
 @Composable
-private fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrailers {
+internal fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrailers {
     val context = LocalContext.current
     val repository = remember { (context.applicationContext as MangoTvApplication).container.trailerPreferencesRepository }
     val preferences by repository.preferences.collectAsStateWithLifecycle()

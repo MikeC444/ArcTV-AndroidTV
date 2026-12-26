@@ -1,6 +1,15 @@
 package com.mangotv.app.ui.detail
 
 import android.widget.Toast
+import com.mangotv.app.ui.home.HomeTrailers
+import com.mangotv.app.ui.home.PanelTrailer
+import com.mangotv.app.ui.components.LocalCardActionsMenu
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -162,13 +171,16 @@ internal fun TitlePage(
     lastStreamIdFor: (season: Int?, episode: Int?) -> String?,
     onTrailer: () -> Unit,
     trailerReady: Boolean,
-    releaseDateState: ReleaseDateState
+    releaseDateState: ReleaseDateState,
+    /** Plays in a film's picture; null: the picture only. */
+    trailers: HomeTrailers? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val side = rememberScrollState()
     val nav = remember { FocusRequester() }
+    val cardMenu = LocalCardActionsMenu.current
 
     val next = startingEpisode(content, resumeEntry, episodeStatuses)
     val withEpisodes = content.type == ContentType.TV_SHOW && content.seasons.isNotEmpty()
@@ -378,7 +390,9 @@ internal fun TitlePage(
                     }
                 } else item(key = "picture") {
                     // as tall as leaves room for one line of "More like this"
-                    BigPicture(content, inside.fillMaxWidth().height((this@TitleFrame.maxHeight - MangoDimens.NavBarHeight - HeadingHeight - tileHeight - 26.dp).coerceAtLeast(180.dp)))
+                    // The trailer in it stops once less than half of it can be seen, and under anything that is laid over the page
+                    val inSight by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.layoutInfo.visibleItemsInfo.firstOrNull()?.let { -it.offset < it.size / 2 } != false } }
+                    BigPicture(content, trailers.takeIf { inSight && !showPlusAsk && cardMenu.target == null }, inside.fillMaxWidth().height((this@TitleFrame.maxHeight - MangoDimens.NavBarHeight - HeadingHeight - tileHeight - 26.dp).coerceAtLeast(180.dp)))
                 }
                 if (similar?.isEmpty() != true) item(key = "more") { WallHeading("More like this", inside, above = 14.dp) }
                 if (similar == null) items(if (withEpisodes) 2 else 1, key = { "grey_$it" }) {
@@ -447,40 +461,55 @@ private fun TitleFrame(content: Content, nav: FocusRequester, start: FocusReques
     }
 }
 
-/** A film's picture with its logo in the corner. */
+/** How long a film's page is open before its trailer is fetched, unseen at first: the page itself comes first. */
+private const val TRAILER_MS = 1200L
+
+/** A film's picture with its logo in the corner. Its trailer plays in their place, as in Home's posters. */
 @Composable
-private fun BigPicture(content: Content, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(PictureCorner)).background(Color(0xFF15151A))) {
-        FirstPicture(
-            sources = remember(content) { listOf(content.backdropUrl.takeIf { it != content.posterUrl }, metahub("background", content.id), content.posterUrl) },
-            description = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0f, -0.76f), // faces are high in most of them
-            opaque = true
+private fun BigPicture(content: Content, trailers: HomeTrailers?, modifier: Modifier) {
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(PictureCorner)).background(Color(0xFF15151A))) {
+        var playing by remember { mutableStateOf(false) }
+        if (trailers != null) {
+            // so wide that the black bars of a 2.39:1 trailer fall outside
+            val width = maxOf(maxWidth, maxHeight * 2.39f)
+            PanelTrailer(content, content.trailerIds, DpSize(width, width * 9f / 16f), trailers, wait = TRAILER_MS, goOn = true, onPlaying = { playing = it })
+        } else playing = false
+        val shown = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "bigPicture")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) { StillPicture(content) }
+    }
+}
+
+@Composable
+private fun BoxScope.StillPicture(content: Content) {
+    FirstPicture(
+        sources = remember(content) { listOf(content.backdropUrl.takeIf { it != content.posterUrl }, metahub("background", content.id), content.posterUrl) },
+        description = null,
+        modifier = Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+        alignment = BiasAlignment(0f, -0.76f), // faces are high in most of them
+        opaque = true
+    )
+    Box(Modifier.fillMaxSize().drawBehind {
+        drawRect(Brush.radialGradient(listOf(Color(0xB808080A), Color(0x0008080A)), center = Offset(0f, size.height), radius = size.width * 0.5f))
+        drawRect(Brush.verticalGradient(0.65f to Color(0x0008080A), 1f to Color(0x7308080A)))
+    })
+    FirstPicture(
+        sources = remember(content) { listOf(content.logoUrl, metahub("logo", content.id)) },
+        description = null,
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.BottomStart,
+        opaque = false,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp).size(width = 188.dp, height = 80.dp)
+    ) {
+        Text(
+            text = content.title,
+            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 27.sp, shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).padding(start = 20.dp, bottom = 18.dp)
         )
-        Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.radialGradient(listOf(Color(0xB808080A), Color(0x0008080A)), center = Offset(0f, size.height), radius = size.width * 0.5f))
-            drawRect(Brush.verticalGradient(0.65f to Color(0x0008080A), 1f to Color(0x7308080A)))
-        })
-        FirstPicture(
-            sources = remember(content) { listOf(content.logoUrl, metahub("logo", content.id)) },
-            description = null,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            opaque = false,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp).size(width = 188.dp, height = 80.dp)
-        ) {
-            Text(
-                text = content.title,
-                color = Color.White,
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 27.sp, shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 8f)),
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).padding(start = 20.dp, bottom = 18.dp)
-            )
-        }
     }
 }
 

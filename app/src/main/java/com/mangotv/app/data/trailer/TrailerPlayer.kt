@@ -16,8 +16,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
-import com.mangotv.app.BuildConfig
 import java.io.ByteArrayInputStream
 import org.json.JSONArray
 
@@ -29,8 +27,8 @@ private const val PAGE_ASSET = "trailer_player.html"
 private const val IDLE_RELEASE_MS = 45_000L
 
 /**
- * Plays a title's trailer inside the focused poster on Home, in YouTube's own embedded player (assets/trailer_player.html). It is only a picture with sound:
- * nothing in it can take the remote's focus. One player serves the whole of Home, so there is never more than one trailer, and it is made the first time
+ * Plays a title's trailer inside the focused poster on Home or in the picture on a film's page, in YouTube's own embedded player (assets/trailer_player.html). It is only a picture with sound:
+ * nothing in it can take the remote's focus. One player serves the whole of a page, so there is never more than one trailer, and it is made the first time
  * one is wanted.
  *
  * An earlier attempt at this never got past YouTube's "video player configuration error" (error 152/153). That error means that the page the player is in does not
@@ -52,8 +50,8 @@ class TrailerPlayer(private val context: Context) {
 
     enum class Event { PLAYING, ENDED, FAILED }
 
-    /** Starts the first of [ids] that plays, in [holder]. [onEvent] hears about this trailer only, never about an earlier one. False when it can't be tried now. */
-    fun play(holder: ViewGroup, ids: List<String>, sound: Boolean, onEvent: (Event) -> Unit): Boolean {
+    /** Starts the first of [ids] that plays, in [holder]. [onEvent] hears about this trailer only, never about an earlier one. With [goOn] one that was stopped goes on from there. False when it can't be tried now. */
+    fun play(holder: ViewGroup, ids: List<String>, sound: Boolean, goOn: Boolean = false, onEvent: (Event) -> Unit): Boolean {
         if (ids.isEmpty()) return false
         if (broken) return false.also { explain("this device can't play them (its web view is missing or keeps stopping)") }
         if (memoryIsLow()) return false.also { explain("this device is short of memory") }
@@ -64,7 +62,7 @@ class TrailerPlayer(private val context: Context) {
         view.onResume()
         token++
         listener = onEvent
-        run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $sound)")
+        run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $sound, $goOn)")
         return true
     }
 
@@ -98,10 +96,9 @@ class TrailerPlayer(private val context: Context) {
         if (pageReady) webView?.evaluateJavascript(script, null) else pending = script
     }
 
-    /** Why there is no trailer. In the log, and in a debug build on the screen as well: on Home a trailer that does not play is otherwise just a picture that stays. */
+    /** Why there is no trailer, for the log: on the screen one that does not play is just a picture that stays. */
     fun explain(reason: String) {
         Log.i(TAG, "No trailer: $reason")
-        if (BuildConfig.DEBUG) Toast.makeText(context, "No trailer: $reason", Toast.LENGTH_LONG).show()
     }
 
     private fun memoryIsLow(): Boolean {
@@ -138,7 +135,7 @@ class TrailerPlayer(private val context: Context) {
     }
 
     private inner class Bridge {
-        // Called by the page on a thread of the web view's own. Its words are only compared with the known ones, or shown as they are.
+        // Called by the page on a thread of the web view's own. Its words are only compared with the known ones, or written to the log.
         @JavascriptInterface
         fun post(message: String) {
             main.post {

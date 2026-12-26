@@ -6688,16 +6688,19 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 **Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading.
 
-## Post-Milestone-210 -- TV: say why a trailer does not play
+## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 
-**Status:** Done on a branch. The cause of the owner's report is not known yet.
+**Status:** Done on a branch, built and unit-tested. Not seen playing there yet; Home's trailers, which use the same player, play on the owner's emulator.
 
-**Context:** The owner reported that trailers do not work. A trailer on Home that does not play left no trace: the picture stays.
+**Context:** The owner reported that trailers do not work on a film's page. They were left out there on purpose (Post-Milestone-201 to 208) until Home's were known to play.
 
-**Changes:** `TrailerPlayer.explain` puts the reason in the log (tag `TrailerPlayer`), and in a debug build on the screen too: YouTube's error number for each video tried, not started in time, YouTube out of reach, no trailer found, little memory, no web view. `trailer_player.html` also gives up when YouTube's script or player never loads; before, it waited for ever.
+**Changes:**
+- `BigPicture` in `TitlePage.kt`: after 1.2 s the trailer is fetched, unseen, and fades in over the picture and its logo as on Home. It stops when more than half of the picture is out of sight, under the Plus question or a poster's menu, and when the page is left; back on the page it goes on from where it was, unless 45 s have passed. It follows "Autoplay trailers" and "Trailer sound". A show with episodes has no picture there, so it has no trailer either. Original is as before.
+- `PanelTrailer` and `rememberHomeTrailers` are shared by Home and this page. The addon's trailers come first, then what the Trailer button's look-up found, which is not asked twice.
+- `trailer_player.html`: `goOn`, and it gives up when YouTube's script or player never loads; before, it waited for ever. Why a trailer does not play is in the log (tag `TrailerPlayer`).
 
-**Tests performed:** `:app:assembleDebug` and the whole unit test suite. The page in desktop Chromium: without a network, and against YouTube.
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: the page with the real `TrailerPlayer` and remote keys (starts, stops out of sight, goes on, the account's trailer when the addon's does not play, off by the setting, none for a show). The trailer page in desktop Chromium with a stand-in for YouTube: where it goes on from.
 
-**Issues discovered:** YouTube refuses the network this was made on ("Sign in to confirm you're not a bot"), also for the web app's way of embedding, so whether trailers play cannot be tested there.
+**Issues discovered:** YouTube refuses the network this was made on ("Sign in to confirm you're not a bot"), also for the web app's way of embedding, so real playback cannot be tested there. How smoothly it runs on a real Fire TV Stick is still not known.
 
-**Issues fixed:** None yet for trailers that do not play.
+**Issues fixed:** every trailer, on Home too, was started twice: the effect saw its box before its key had changed. A trailer may now come a little sooner.

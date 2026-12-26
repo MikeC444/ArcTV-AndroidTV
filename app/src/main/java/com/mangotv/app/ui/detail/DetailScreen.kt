@@ -62,6 +62,8 @@ import com.mangotv.app.data.trailer.TrailerLauncher
 import com.mangotv.app.navigation.MangoRoutes
 import com.mangotv.app.navigation.routeForNavLabel
 import com.mangotv.app.ui.components.ContentRow
+import com.mangotv.app.ui.home.rememberHomeTrailers
+import kotlinx.coroutines.flow.first
 import com.mangotv.app.ui.components.FullScreenErrorState
 import com.mangotv.app.ui.components.HomeLoadingSkeleton
 import com.mangotv.app.ui.components.rememberOpaqueImageRequest
@@ -121,6 +123,8 @@ fun DetailScreen(
                     }
                 }
                 if (!original) TitlePage(
+                    // the look-up is the Trailer button's, so nothing is asked twice
+                    trailers = rememberHomeTrailers { (viewModel.trailerState.first { it is TrailerState.Found || it == TrailerState.NotFound } as? TrailerState.Found)?.youtubeVideoId },
                     content = state.content,
                     similar = state.similar,
                     onNavigate = onNavigate,

@@ -16,7 +16,7 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 - A whole new layout! Home, Movies, TV Shows, Search and more have a fresh new look.
 - Prefer the classic look? Switch back to Original any time in Settings, Layout.
-- Plus smarter suggestions, trailers right inside the posters, easier sign-in, and fewer crashes.
+- Plus smarter suggestions, trailers that play right on Home and movie pages, easier sign-in, and fewer crashes.
 
 ## 0.7.1
 

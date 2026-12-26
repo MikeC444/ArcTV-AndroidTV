@@ -1,5 +1,11 @@
 package com.mangotv.app.ui.detail
 
+import org.junit.Assert.assertNull
+import com.mangotv.app.ui.home.HomeTrailers
+import com.mangotv.app.data.trailer.TrailerPlayer
+import android.webkit.WebView
+import android.view.ViewGroup
+import android.view.View
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -107,6 +113,7 @@ class TitlePageTest {
     private var said by mutableStateOf<Feedback?>(null)
     private var plus = true
     private var onPage by mutableStateOf(true)
+    private var trailers by mutableStateOf<HomeTrailers?>(null)
     private val opened = ArrayList<String>()
     private val done = ArrayList<String>()
     private val streams = HashMap<String, String>()
@@ -147,7 +154,8 @@ class TitlePageTest {
                                 onFeedback = { said = if (said == it) null else it }, resumeEntry = resume, episodeStatuses = statuses,
                                 onSetEpisodeWatched = { e, watched -> mark(listOf(e), watched) }, onSetSeasonWatched = { s, watched -> mark(s.episodes, watched) },
                                 lastStreamIdFor = { s, e -> streams["$s:$e"] }, onTrailer = { done += "trailer" }, trailerReady = true,
-                                releaseDateState = if (content.type == ContentType.MOVIE) ReleaseDateState.Found("1995-11-22") else ReleaseDateState.NotFound
+                                releaseDateState = if (content.type == ContentType.MOVIE) ReleaseDateState.Found("1995-11-22") else ReleaseDateState.NotFound,
+                                trailers = trailers
                             )
                         }
                         val c = app.container
@@ -518,6 +526,66 @@ class TitlePageTest {
         press(Key.DirectionCenter)
         press(Key.DirectionDown)
         focusIsOnEpisode(many[30].episodes[0])
+    }
+
+    /** The web view the trailer plays in, once there is one. */
+    private fun player(): WebView? {
+        fun find(view: View): WebView? = view as? WebView ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { find(group.getChildAt(it)) } }
+        return find(rule.activity.window.decorView)
+    }
+    private var web: WebView? = null // (it leaves the screen with the picture)
+    private fun lastAsked() = shadowOf(web!!).lastEvaluatedJavascript
+    private fun player(says: String) {
+        val bridge = shadowOf(web!!).getJavascriptInterface("ArcTrailer")
+        val token = Regex("arcPlay\\((\\d+)").find(lastAsked())!!.groupValues[1]
+        bridge.javaClass.getMethod("post", String::class.java).apply { isAccessible = true }.invoke(bridge, "$token:$says")
+        shadowOf(Looper.getMainLooper()).idle()
+        settle()
+    }
+
+    @Test
+    fun `a film's trailer plays in its picture, stops when that is out of sight, and goes on`() {
+        trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, sound = true) { "aaaaaaaaaaa" }
+        open(film.copy(trailerIds = listOf("bbbbbbbbbbb")), like = alike)
+        assertNull("the page itself comes first", player())
+        settle(1500)
+        val web = player()!!.also { web = it }
+        rule.runOnUiThread { shadowOf(web).webViewClient.onPageFinished(web, "https://web.arctv.org/tv-trailer") }
+        assertEquals("arcPlay(1, [\"bbbbbbbbbbb\"], true, true)", lastAsked())
+        focusIsOn("Play") // the player takes nothing of the remote
+        fun logo() = rule.onAllNodes(hasText(film.title), useUnmergedTree = true).fetchSemanticsNodes().size
+        val before = logo()
+        player(says = "playing")
+        assertEquals("the page is as it was around it", before, logo())
+        focusIsOn("Play")
+
+        press(Key.DirectionRight)
+        settle(1500)
+        assertTrue("the first line under the picture leaves it in sight", lastAsked().startsWith("arcPlay"))
+        press(Key.DirectionDown, 2)
+        settle(1500)
+        assertEquals("arcStop()", lastAsked())
+        press(Key.DirectionUp, 2)
+        settle(1500)
+        assertTrue(lastAsked(), lastAsked().startsWith("arcPlay") && lastAsked().endsWith("true, true)"))
+
+        // none of the addon's plays: the account's own is tried, and with none at all the picture simply stays
+        player(says = "failed")
+        assertTrue(lastAsked(), "aaaaaaaaaaa" in lastAsked())
+        player(says = "failed")
+        assertEquals("arcStop()", lastAsked())
+        change { onPage = false }
+    }
+
+    @Test
+    fun `no trailer by itself when that is turned off, and none for a show with episodes`() {
+        trailers = HomeTrailers(TrailerPlayer(app), autoplay = false, sound = true) { "aaaaaaaaaaa" }
+        open(film.copy(trailerIds = listOf("bbbbbbbbbbb")), like = alike)
+        settle(3000)
+        assertNull(player())
+        change { trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, sound = true) { "aaaaaaaaaaa" }; content = show }
+        settle(3000)
+        assertNull(player())
     }
 
     @Test

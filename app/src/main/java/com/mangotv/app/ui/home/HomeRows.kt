@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -161,7 +162,7 @@ data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
     }
 }
 
-/** The one trailer player of Home and what it may do; null players (previews, tests) and a switched-off setting mean pictures only. */
+/** The one trailer player of Home, or of a film's page, and what it may do; null players (previews, tests) and a switched-off setting mean pictures only. */
 class HomeTrailers(val player: TrailerPlayer?, val autoplay: Boolean, val sound: Boolean, val find: suspend (Content) -> String?)
 
 /**
@@ -465,7 +466,7 @@ private fun HomePanel(
         if (wide || open) {
             Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = (openness.value * 1.6f).coerceAtMost(1f) }) {
                 var playing by remember { mutableStateOf(false) }
-                if (open) PanelTrailer(content, details, sizes, trailers, onPlaying = { playing = it }) else playing = false
+                if (open) PanelTrailer(content, content.trailerIds.ifEmpty { details?.trailerIds }, DpSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM), trailers, onPlaying = { playing = it }) else playing = false
                 // The trailer is under the picture, which fades away once it really plays (and is back the moment it ends)
                 val picture = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "panelPicture")
                 FirstPicture(
@@ -571,18 +572,18 @@ fun HomeChip(text: String, modifier: Modifier = Modifier) {
 
 /**
  * The open panel's trailer: starts a moment after the panel opened and stops with it. The addon's own trailers come first and the account's look-up (the Trailer
- * button's) when it lists none or none of them plays. When nothing plays at all, [onPlaying] is never called and the picture simply stays.
+ * button's) when it lists none or none of them plays: [listed] is null until it is known. When nothing plays at all, [onPlaying] is never called and the picture simply stays.
  */
 @Composable
-private fun BoxScope.PanelTrailer(content: Content, details: PanelDetails?, sizes: HomeSizes, trailers: HomeTrailers, onPlaying: (Boolean) -> Unit) {
+internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size: DpSize, trailers: HomeTrailers, wait: Long = TRAILER_MS, goOn: Boolean = false, onPlaying: (Boolean) -> Unit) {
     val player = trailers.player ?: return
     if (!trailers.autoplay) return
     var holder by remember { mutableStateOf<FrameLayout?>(null) }
     var lingered by remember { mutableStateOf(false) }
-    val known by rememberUpdatedState(details)
+    val known by rememberUpdatedState(listed)
     val tell by rememberUpdatedState(onPlaying)
     LaunchedEffect(Unit) {
-        delay(TRAILER_MS)
+        delay(wait)
         lingered = true
     }
     if (!lingered) return
@@ -594,14 +595,16 @@ private fun BoxScope.PanelTrailer(content: Content, details: PanelDetails?, size
                 holder = this
             }
         },
-        modifier = Modifier.align(Alignment.Center).requiredSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM)
+        modifier = Modifier.align(Alignment.Center).requiredSize(size)
     )
-    LaunchedEffect(holder, trailers.sound) {
-        val box = holder ?: return@LaunchedEffect
+    // Read here, not in the effect: that runs right after the box was made and would see it before its key has changed, and so start everything twice
+    val box = holder
+    LaunchedEffect(box, trailers.sound) {
+        if (box == null) return@LaunchedEffect
         // Plays until the trailer is over, true, or until it is known that none of them plays, false
         suspend fun plays(ids: List<String>): Boolean = suspendCancellableCoroutine { over ->
             var played = false
-            val trying = player.play(box, ids, trailers.sound) { event ->
+            val trying = player.play(box, ids, trailers.sound, goOn) { event ->
                 if (event == TrailerPlayer.Event.PLAYING) played = true
                 tell(event == TrailerPlayer.Event.PLAYING)
                 if (event != TrailerPlayer.Event.PLAYING && over.isActive) over.resume(played)
@@ -609,12 +612,10 @@ private fun BoxScope.PanelTrailer(content: Content, details: PanelDetails?, size
             if (!trying) over.resume(false)
         }
         try {
-            val listed = content.trailerIds.ifEmpty {
-                withTimeoutOrNull(8_000) { snapshotFlow { known }.filterNotNull().first().trailerIds }.orEmpty()
-            }
-            if (listed.isNotEmpty() && plays(listed)) return@LaunchedEffect
+            val own = withTimeoutOrNull(8_000) { snapshotFlow { known }.filterNotNull().first() }.orEmpty()
+            if (own.isNotEmpty() && plays(own)) return@LaunchedEffect
             val looked = trailers.find(content) ?: return@LaunchedEffect player.explain("none was found for ${content.title}")
-            if (looked !in listed.take(3)) plays(listOf(looked))
+            if (looked !in own.take(3)) plays(listOf(looked))
         } finally {
             tell(false)
             player.stop()

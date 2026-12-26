@@ -208,7 +208,7 @@ fun ColumnScope.HomeRowsSettingsContent(
                     item(key = "trailers_autoplay") {
                         SwitchCard(
                             title = "Autoplay trailers",
-                            subtitle = "Stay on a poster on Home and its trailer starts",
+                            subtitle = "On a poster on Home, and on a movie's page",
                             checked = trailers.autoplay,
                             onToggle = { viewModel.setTrailerAutoplay(!trailers.autoplay) },
                             focusRequester = if (cards.isEmpty()) contentFocusRequester else null,

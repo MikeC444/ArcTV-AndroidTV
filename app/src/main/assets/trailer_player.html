@@ -13,22 +13,23 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 <body>
 <div id="player"></div>
 <script>
-// The trailer that plays in a focused poster on Home, in YouTube's own player (see TrailerPlayer.kt, which loads this page and calls arcPlay / arcStop).
+// The trailer that plays in a focused poster on Home or in the picture on a film's page, in YouTube's own player (see TrailerPlayer.kt, which loads this page and calls arcPlay / arcStop).
 // It tells the app "playing" once the trailer plays with nothing of YouTube's on top, "ended" when it is over, "failed" when none of the ids plays,
-// after "why ..." with what was wrong with each.
+// after "why ..." with what was wrong with each. With goOn a trailer that was stopped goes on from there the next time, instead of from its start.
 var GIVE_UP_MS = 20000;   // not playing by then: the title's next trailer (a Fire TV Stick is slow to start one)
 var FELL_BACK_MS = 1800;  // many that won't play send no error: they start to load and fall back to "not started"
 var CLEAR_MS = 4000;      // YouTube lays its title and pause icon over the first seconds: they play out unseen and silent, behind the picture
-var player = null, ready = false, noScript = false, job = null, timers = {};
+var player = null, ready = false, noScript = false, job = null, timers = {}, left = {};
 
 function tell(what) { if (job && window.ArcTrailer) window.ArcTrailer.post(job.token + ":" + what); }
 function stopTimer(name) { clearTimeout(timers[name]); timers[name] = 0; }
 function timer(name, ms, run) { stopTimer(name); timers[name] = setTimeout(run, ms); }
 function stopTimers() { for (var name in timers) stopTimer(name); }
 
-function arcPlay(token, ids, sound) {
+function arcPlay(token, ids, sound, goOn) {
+  leave();
   stopTimers();
-  job = { token: token, ids: ids, at: -1, sound: sound, started: false, shown: false, loading: false, why: [] };
+  job = { token: token, ids: ids, at: -1, sound: sound, goOn: goOn, started: false, shown: false, loading: false, why: [] };
   if (ready) next();
   else if (noScript) fail("YouTube could not be reached");
   else timer("ready", GIVE_UP_MS, function () { fail("YouTube's player did not start"); });
@@ -46,7 +47,12 @@ function skip(reason) {
   job.why.push(reason);
   next();
 }
+/** Keeps where the trailer is that is about to be stopped. */
+function leave() {
+  if (job && job.goOn && job.shown) try { left[job.ids[job.at]] = player.getCurrentTime(); } catch (e) {}
+}
 function arcStop() {
+  leave();
   stopTimers();
   job = null;
   if (ready) { try { player.mute(); player.stopVideo(); } catch (e) {} }
@@ -58,7 +64,9 @@ function next() {
   if (job.at >= job.ids.length) { fail(); return; }
   job.started = job.loading = false;
   player.mute();
-  player.loadVideoById({ videoId: job.ids[job.at] });
+  // (the seconds that play unseen are played once more, so that it comes on screen where it was)
+  var from = job.goOn && left[job.ids[job.at]] || 0;
+  player.loadVideoById({ videoId: job.ids[job.at], startSeconds: Math.max(0, from - CLEAR_MS / 1000) });
   timer("giveUp", GIVE_UP_MS, function () { skip("not started in time"); });
 }
 function show() {
@@ -88,7 +96,7 @@ function onState(event) {
     stopTimer("clear"); // it stalled while unseen: YouTube's icon starts over when it goes on
     if (job.started) timer("giveUp", GIVE_UP_MS, function () { skip("it stalled"); });
   }
-  if (state === S.ENDED && job.started) { tell("ended"); arcStop(); }
+  if (state === S.ENDED && job.started) { tell("ended"); job.goOn = false; delete left[job.ids[job.at]]; arcStop(); }
   if (state === S.PAUSED && job.started) player.playVideo();
 }
 function onYouTubeIframeAPIReady() {
