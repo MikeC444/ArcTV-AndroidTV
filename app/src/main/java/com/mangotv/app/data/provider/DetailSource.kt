@@ -22,6 +22,9 @@ fun detailOrder(installedIds: List<String>, ownerId: String, contentId: String, 
     return order
 }
 
+/** The addon a title that no addon listed (one the server recommends) opens through: Cinemeta when it is there, as it knows every one of them, or the first. */
+fun providerForListed(providers: List<CatalogProvider>): CatalogProvider? = providers.find { it.id == CINEMETA_PROVIDER_ID } ?: providers.firstOrNull()
+
 /**
  * A title's details from the first addon in [detailOrder] that has them (a failure or "don't know it" moves on to the next). The result keeps
  * [ownerId] as its addon, so Continue Watching, the last source and My List stay filed under the addon the title came from; only the details

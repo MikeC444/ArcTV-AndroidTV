@@ -28,8 +28,9 @@ data class Score(
 private fun candidateVector(features: Features, category: Category): Vector = features.list(category).associateWith { 1.0 }
 
 /**
- * Weighted mean of the category similarities. A category with no candidate metadata, or where the profile has no nonzero
- * preference, is omitted and the remaining weights are renormalised; if nothing can be compared the candidate is
+ * Weighted mean of the category similarities. A category where the profile has no nonzero preference is omitted and the remaining
+ * weights are renormalised. One the candidate has no metadata for counts as "nothing in common", like a director the profile does not
+ * know: most series list no director, and must not score higher than films for that. If nothing can be compared the candidate is
  * unscored (null).
  */
 fun scoreCandidate(features: Features?, prefs: Preferences): Score? {
@@ -38,12 +39,16 @@ fun scoreCandidate(features: Features?, prefs: Preferences): Score? {
     var weighted = 0.0
     var total = 0.0
     for (category in CATEGORIES) {
-        if (features.list(category).isEmpty() || !prefs.has(category)) continue
+        if (!prefs.has(category)) continue
+        if (features.list(category).isEmpty()) {
+            total += categoryWeight(category)
+            continue
+        }
         val similarity = cosine(candidateVector(features, category), prefs.vector(category)) ?: continue
         categories[category] = similarity
         weighted += categoryWeight(category) * similarity
         total += categoryWeight(category)
     }
-    if (total == 0.0) return null
+    if (categories.isEmpty()) return null
     return Score(weighted / total, categories)
 }

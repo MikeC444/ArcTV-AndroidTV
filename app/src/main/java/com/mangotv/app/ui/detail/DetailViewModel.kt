@@ -16,7 +16,8 @@ import com.mangotv.app.data.feedback.FeedbackTarget
 import com.mangotv.app.data.provider.CatalogProvider
 import com.mangotv.app.data.recommend.Feedback
 import com.mangotv.app.data.provider.blockedGenreSet
-import com.mangotv.app.data.provider.withoutBlocked
+import com.mangotv.app.data.similar.moreLikeThis
+import com.mangotv.app.data.similar.toContent
 import com.mangotv.app.data.provider.ProviderRegistry
 import com.mangotv.app.data.provider.loadDetails
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,8 @@ import java.net.URLDecoder
 
 sealed interface DetailUiState {
     data object Loading : DetailUiState
-    data class Success(val content: Content, val similar: List<Content>) : DetailUiState
+    /** [similar] is null while it is being looked up, and empty when there is nothing to show. */
+    data class Success(val content: Content, val similar: List<Content>?) : DetailUiState
     data class Error(val message: String) : DetailUiState
 }
 
@@ -68,6 +70,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     private val trailerRepository = (application as MangoTvApplication).container.trailerRepository
     private val releaseDateRepository = (application as MangoTvApplication).container.releaseDateRepository
     private val castRepository = (application as MangoTvApplication).container.castRepository
+    private val similarTitlesRepository = (application as MangoTvApplication).container.similarTitlesRepository
     private val guestGate = (application as MangoTvApplication).container.guestGate
     private val blockedGenresRepository = (application as MangoTvApplication).container.blockedGenresRepository
     private val feedbackRepository = (application as MangoTvApplication).container.feedbackRepository
@@ -98,7 +101,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     private val pendingPreview: Content? = PendingDetailCache.consume(contentId)
 
     private val _uiState = MutableStateFlow<DetailUiState>(
-        pendingPreview?.let { DetailUiState.Success(it, similar = emptyList()) } ?: DetailUiState.Loading
+        pendingPreview?.let { DetailUiState.Success(it, similar = null) } ?: DetailUiState.Loading
     )
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
@@ -129,7 +132,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
     // watched correctly loses its tick on the next re-publish instead of
     // staying stuck true.
     private var rawContent: Content? = pendingPreview
-    private var rawSimilar: List<Content> = emptyList()
+    private var rawSimilar: List<Content>? = null
 
     // Ids My List has marked watched -- drives the watched tick on the
     // Similar row's ContentCards too, not just My List's own screen. Plain
@@ -278,7 +281,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
 
     private fun publish() {
         val content = rawContent ?: return
-        _uiState.value = DetailUiState.Success(content.withWatchedFlag(), rawSimilar.map { it.withWatchedFlag() })
+        _uiState.value = DetailUiState.Success(content.withWatchedFlag(), rawSimilar?.map { it.withWatchedFlag() })
     }
 
     fun load() {
@@ -288,8 +291,7 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
             _releaseDateState.value = ReleaseDateState.Idle
 
             val providers = ProviderRegistry.activeProviders()
-            val provider = providers.find { it.id == providerId }
-            if (provider == null && providers.isEmpty()) {
+            if (providers.isEmpty()) {
                 _uiState.value = DetailUiState.Error("This addon is no longer installed.")
                 return@launch
             }
@@ -306,20 +308,15 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
             // to re-fetch every catalog the addon defines before anything
             // at all appeared, turning one network round trip into two
             // sequential ones and making every detail page open noticeably
-            // slower than it needed to. The row itself just pops in a
-            // moment later once it's ready.
+            // slower than it needed to. The row shows grey boxes until it's ready.
             rawContent = detail
-            rawSimilar = emptyList()
+            rawSimilar = null
             publish()
             loadTrailer(detail)
             loadReleaseDate(detail)
             loadCast(detail)
 
-            val similar = runCatching { loadSimilar(provider ?: providers.first(), detail) }.getOrDefault(emptyList())
-            if (similar.isNotEmpty()) {
-                rawSimilar = similar
-                publish()
-            }
+            loadSimilar(providers, detail)
         }
     }
 
@@ -370,26 +367,27 @@ class DetailViewModel(application: Application, private val savedStateHandle: Sa
         }
     }
 
-    private suspend fun loadSimilar(
-        provider: CatalogProvider,
-        detail: Content
-    ): List<Content> {
-        val allItems = provider.getHomeSections()
-            .toList()
-            .flatten()
-            .flatMap { it.items }
-            .distinctBy { it.id }
-            .filterNot { it.id == detail.id }
-            .withoutBlocked(blockedGenreSet(blockedGenresRepository.effectiveGenres.value))
-
-        val detailGenreIds = detail.genres.map { it.id }.toSet()
-        val genreMatches = if (detailGenreIds.isEmpty()) {
-            emptyList()
-        } else {
-            allItems.filter { item -> item.genres.any { it.id in detailGenreIds } }
+    /**
+     * "You May Also Like": what the web app's server says is most like the title (see [moreLikeThis]). Not asked for on a show with a list of
+     * episodes: its page does not show the row.
+     */
+    private suspend fun loadSimilar(providers: List<CatalogProvider>, detail: Content) {
+        if (detail.type == ContentType.TV_SHOW && detail.seasons.isNotEmpty()) {
+            rawSimilar = emptyList()
+            publish()
+            return
         }
-
-        return genreMatches.ifEmpty { allItems }.take(15)
+        // The addon the title came from, or whichever is first when that one has since been removed
+        val provider = providers.find { it.id == providerId } ?: providers.first()
+        moreLikeThis(
+            title = detail,
+            blockedGenres = blockedGenreSet(blockedGenresRepository.effectiveGenres.value),
+            recommended = { similarTitlesRepository.of(detail.id, detail.type).orEmpty().mapNotNull { it.toContent(provider.id) } },
+            addonTitles = { provider.getHomeSections().toList().flatten().flatMap { it.items } }
+        ).collect { similar ->
+            rawSimilar = similar
+            publish()
+        }
     }
 }
 

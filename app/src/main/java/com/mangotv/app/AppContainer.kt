@@ -33,6 +33,10 @@ import com.mangotv.app.data.provider.HomeRowPreferencesRepository
 import com.mangotv.app.data.provider.MyListRepository
 import com.mangotv.app.data.cast.CastRepository
 import com.mangotv.app.data.streaming.StreamingTitlesRepository
+import com.mangotv.app.data.similar.SimilarTitlesRepository
+import com.mangotv.app.data.network.SimilarTitlesApiClient
+import com.mangotv.app.data.model.ContentType
+import java.io.File
 import com.mangotv.app.data.releasedate.ReleaseDateRepository
 import com.mangotv.app.data.sync.AccountSwitchCoordinator
 import com.mangotv.app.data.sync.AddonSyncRepository
@@ -305,6 +309,11 @@ class AppContainer(context: Context) {
     // Detail page is actually opened.
     val castRepository: CastRepository by lazy { CastRepository(authRepository) }
     val streamingTitlesRepository: StreamingTitlesRepository by lazy { StreamingTitlesRepository(authRepository) }
+    /** "More like this", for the title page and "Picked for you". In the cache folder: Android may clear it when space runs out. */
+    val similarTitlesRepository: SimilarTitlesRepository by lazy {
+        val api = SimilarTitlesApiClient()
+        SimilarTitlesRepository(File(context.cacheDir, "similar")) { id, type -> api.similar(id, isTvShow = type == ContentType.TV_SHOW) }
+    }
 
     // Both lazy, same reasoning as trailerRepository above: no side effect
     // to arm early, and UpdateViewModel (the only caller of either) isn't

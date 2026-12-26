@@ -19,6 +19,10 @@ import com.mangotv.app.data.recommend.EngineInput
 import com.mangotv.app.data.recommend.EngineResult
 import com.mangotv.app.data.recommend.Interaction
 import com.mangotv.app.data.recommend.MovieRef
+import com.mangotv.app.data.recommend.RecommendConfig
+import com.mangotv.app.data.recommend.relatedSeeds
+import com.mangotv.app.data.similar.toContent
+import com.mangotv.app.data.provider.providerForListed
 import com.mangotv.app.data.recommend.collectInteractions
 import com.mangotv.app.data.recommend.excludedFromPicks
 import com.mangotv.app.data.recommend.fetchMovieFeatures
@@ -34,6 +38,8 @@ import com.mangotv.app.data.provider.HomeRowPreferences
 import com.mangotv.app.data.provider.HomeVariety
 import com.mangotv.app.data.provider.ProviderRegistry
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +96,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val featureCache = (application as MangoTvApplication).container.featureCacheRepository
     private val plusRepository = (application as MangoTvApplication).container.plusRepository
     private val pickedStateRepository = (application as MangoTvApplication).container.pickedStateRepository
+    private val similarTitlesRepository = (application as MangoTvApplication).container.similarTitlesRepository
 
     // "Picked for you" (Plus preview, signed-in only): the latest engine result and the movies it was computed from.
     private var feedbackEntries: Map<String, FeedbackEntry> = feedbackRepository.entries.value
@@ -436,7 +443,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val list = myListRepository.items.value
         val interactions = collectInteractions(interactionInputs(list, feedbackEntries))
         val excludeIds = excludedFromPicks(list, feedbackEntries, continueWatchingRepository.items.value, dismissedIds)
-        val key = movies.map { it.id }.sorted().joinToString(",") + "#" + signatureOf(interactions) + "#" + excludeIds.sorted().joinToString(",")
+        val key = movies.map { it.id }.sorted().joinToString(",") + "#" + signatureOf(interactions) + "#" + excludeIds.sorted().joinToString(",") +
+            "#" + blockedGenres.sorted().joinToString(",") + "#" + ProviderRegistry.activeProviders().joinToString(",") { it.id }
         if (key == lastPickedKey) return
         lastPickedKey = key
         val refs = HashMap<String, MovieRef>()
@@ -450,21 +458,33 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         pickedInputs.filterNotNull().debounce(PICKED_DEBOUNCE_MS).collectLatest { inputs ->
             val providers = ProviderRegistry.activeProviders()
             val previousShown = pickedStateRepository.previousShown()
+            // What is most like the profile's own titles: it says how close a candidate is, and brings titles that are in none of the Home rows.
+            val seeds = if (inputs.interactions.size < RecommendConfig.MIN_INTERACTIONS_FOR_PERSONALISATION) emptyList() else relatedSeeds(inputs.interactions, pickedSeed)
+            val lists = similarTitlesRepository.ofAll(
+                seeds.map { it.id to (inputs.refs[it.id]?.type ?: ContentType.MOVIE) }, RecommendConfig.RELATED_WAIT_MS, RecommendConfig.RELATED_ENOUGH
+            )
+            val opensThrough = providerForListed(providers)?.id
+            val listed = inputs.movies.map { it.id }.toHashSet()
+            val extra = if (opensThrough == null) emptyList() else lists.values.flatten().filter { it.imdbId !in listed }.distinctBy { it.imdbId }
+                .mapNotNull { it.toContent(opensThrough) }.withoutBlocked(blockedGenres)
+            // Off the main thread: comparing a thousand titles is enough to make Home stutter on a Fire TV Stick.
             val result = runCatching {
-                recommend(
+                withContext(Dispatchers.Default) { recommend(
                     EngineInput(
                         interactions = inputs.interactions,
                         excludeIds = inputs.excludeIds,
-                        pool = inputs.movies.map { it.toCandidate() },
+                        pool = (inputs.movies + extra).map { it.toCandidate() },
                         interactionRefs = inputs.refs,
                         loadFeatures = { refs, limit -> featureCache.load(refs, limit, fetchOne = { ref -> fetchMovieFeatures(providers, ref) }) },
                         seed = pickedSeed,
-                        previousShown = previousShown
+                        previousShown = previousShown,
+                        related = lists.mapValues { (_, items) -> items.map { it.imdbId } }
                     )
-                )
+                ) }
             }.getOrNull() ?: return@collectLatest
             pickedResult = result
-            pickedMovies = inputs.movies
+            val chosen = result.items.map { it.id }.toHashSet()
+            pickedMovies = inputs.movies + extra.filter { it.id in chosen }
             // Remembered for the next launch to move away from (only a personal row: the popular fallback isn't a recommendation).
             if (result is EngineResult.Personal) pickedStateRepository.rememberShown(result.items.map { it.id })
             applyPreferences(homeRowPreferences.preferences.value)

@@ -49,11 +49,47 @@ import com.mangotv.app.ui.components.rememberOpaqueImageRequest
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.MangoSurface
+import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
 import com.mangotv.app.ui.theme.TextTertiary
 
 private val SimilarCardWidth = 160.dp
 private val SimilarCardHeight = 96.dp
+
+private val SimilarCardGap = 12.dp
+
+/** The size of TMDB's pictures that a card this small needs: the full one is seven times the download. */
+private val TMDB_FULL_BACKDROP = Regex("(//image\\.tmdb\\.org/t/p/)(?:w1280|original)/")
+internal fun smallBackdrop(url: String?): String? = url?.replace(TMDB_FULL_BACKDROP, "$1w500/")
+
+/**
+ * Where "You May Also Like" is while it is being looked up: its title and grey boxes the size of its cards, so nothing moves when they come. The
+ * boxes are still, not shimmering: many shimmering ones at once stalled the Fire TV. Nothing in it takes the remote's focus.
+ */
+@Composable
+fun SimilarRowPlaceholder(title: String, modifier: Modifier = Modifier, compact: Boolean = true) {
+    val width = if (compact) SimilarCardWidth else MangoDimens.PosterWidth
+    val height = if (compact) SimilarCardHeight else MangoDimens.PosterHeight
+    Column(modifier) {
+        Text(
+            text = title,
+            color = TextPrimary,
+            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = MangoDimens.ScreenPaddingHorizontal, vertical = if (compact) 6.dp else 12.dp)
+        )
+        LazyRow(
+            userScrollEnabled = false,
+            contentPadding = PaddingValues(horizontal = MangoDimens.ScreenPaddingHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) SimilarCardGap else MangoDimens.CardSpacing)
+        ) {
+            items(PLACEHOLDERS) {
+                Box(Modifier.width(width).height(height).background(MangoSurfaceHigh.copy(alpha = 0.75f), RoundedCornerShape(MangoDimens.CardCornerRadius)))
+            }
+        }
+    }
+}
+
+private const val PLACEHOLDERS = 6
 
 /**
  * A smaller, landscape "You May Also Like" row for the compact movie detail
@@ -129,7 +165,7 @@ fun SimilarRow(
                     Modifier
                 },
                 contentPadding = PaddingValues(horizontal = MangoDimens.ScreenPaddingHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(SimilarCardGap)
             ) {
                 items(items, key = { it.id }) { content ->
                     SimilarCard(content = content, onClick = { onItemClick(content) })
@@ -157,7 +193,7 @@ private fun SimilarCard(content: Content, onClick: () -> Unit) {
         bringIntoViewOnFocus = false
     ) {
         AsyncImage(
-            model = rememberOpaqueImageRequest(content.backdropUrl ?: content.posterUrl),
+            model = rememberOpaqueImageRequest(smallBackdrop(content.backdropUrl) ?: content.posterUrl),
             contentDescription = content.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

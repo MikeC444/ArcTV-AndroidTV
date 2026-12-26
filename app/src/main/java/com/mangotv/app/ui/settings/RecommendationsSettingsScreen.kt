@@ -206,8 +206,8 @@ internal fun RecommendationsPanel(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("How it works", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                 HowStep(sidebarFocusRequester, "1", "It learns your taste.", "Every movie or show you like, finish or save adds points toward the genres, directors and cast you enjoy. A Like counts most, and Not for me counts against.")
-                HowStep(sidebarFocusRequester, "2", "It scores what is on offer.", "Titles from your Home rows are compared with your taste, mostly on genre, then on director and cast. Titles you have already finished, rated or are watching are left out.")
-                HowStep(sidebarFocusRequester, "3", "It shows a spread.", "Your strongest matches stay, and the rest of the row follows your mix of tastes, so a smaller taste still gets its share.")
+                HowStep(sidebarFocusRequester, "2", "It looks for more like them.", "It starts from what is most like the titles you enjoy, and adds titles from your Home rows. How close they are counts most, then genre, director, cast and rating. Titles you have already finished, rated or are watching are left out.")
+                HowStep(sidebarFocusRequester, "3", "It shows a spread.", "Your strongest matches stay, and the rest of the row follows your mix of tastes, movies and shows alike, so a smaller taste still gets its share.")
                 HowStep(sidebarFocusRequester, "4", "It changes when you refresh.", "Most of the row is different next time, and no single title of yours can explain too many picks.")
                 HowStep(sidebarFocusRequester, "5", "It explains itself.", "The line under most picks names the title behind it. A few say \"More from directors you enjoy\" instead, and with no real match no reason is shown.")
             }

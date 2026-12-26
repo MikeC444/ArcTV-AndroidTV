@@ -1,5 +1,7 @@
 package com.mangotv.app.data.recommend
 
+import kotlin.math.ceil
+
 /**
  * "Picked for you" -- every number that shapes the recommendation lives here, named, so tuning never means hunting
  * through logic. Ported from the web app's `domain/recommend/config.ts`, value for value, so both apps rank the same way.
@@ -15,10 +17,41 @@ object RecommendConfig {
     /** On the watchlist, with no explicit feedback and not finished. */
     const val WEIGHT_WATCHLIST = 1.0
 
-    /** How the three similarities combine. A category with no usable data is left out and the rest are renormalised. */
+    /** How the three similarities combine. A category the profile has no preference in is left out and the rest are renormalised. */
     const val CATEGORY_WEIGHT_GENRE = 0.6
     const val CATEGORY_WEIGHT_DIRECTOR = 0.25
     const val CATEGORY_WEIGHT_CAST = 0.15
+
+    /**
+     * The ranking score: how close a title is to the profile's own ("More like this", Related.kt), its taste (the similarity above), and how
+     * well it is rated. Without any "More like this" lists only taste and rating count.
+     */
+    const val SCORE_WEIGHT_RELATED = 0.6
+    const val SCORE_WEIGHT_TASTE = 0.4
+    const val SCORE_WEIGHT_QUALITY = 0.4
+
+    /** How many of the profile's own titles are asked "what is like it", and how long the row waits for the answers. */
+    const val RELATED_LIKED = 12
+    const val RELATED_DISLIKED = 3
+    const val RELATED_WAIT_MS = 4500L
+
+    /** With this many of them kept from before it does not wait: the others are there next time. */
+    const val RELATED_ENOUGH = 5
+
+    /** The last of a list counts this much, the first 1. */
+    const val RELATED_LAST_PLACE = 0.3
+
+    /** Being the closest to one liked title is worth this much; being like more of them brings it to 1. */
+    const val RELATED_CLOSEST_COUNTS = 0.7
+
+    /** How many of the shortlist (see below) may come from those lists. */
+    const val SHORTLIST_RELATED = 45
+
+    /** Rated below this a title is not picked. */
+    const val MIN_RATING = 5.5
+
+    /** A series for someone who only likes films (or the other way round) counts this much, so it only fills up a row. */
+    const val OTHER_TYPE_WEIGHT = 0.4
 
     const val MAX_RESULTS = 20
 
@@ -36,8 +69,12 @@ object RecommendConfig {
     const val SHORTLIST_GENRE_BUDGET = 36
     const val SHORTLIST_GENRE_MIN = 4
 
-    /** Diversity step (applied after scoring, separate from it): one movie of the profile's can be the stated reason for at most this many picks. */
+    /** Diversity step (applied after scoring, separate from it): one movie of the profile's can be the stated reason for at most this many picks (more when there are few titles to name, see [picksPerSource]). */
     const val MAX_PICKS_PER_SOURCE = 3
+
+    /** With only a few titles of the profile's to name, each may explain more picks: otherwise the reason would often be one that fits less well. */
+    fun picksPerSource(titles: Int): Int = maxOf(MAX_PICKS_PER_SOURCE, ceil(1.5 * MAX_RESULTS / maxOf(1, titles)).toInt())
+
     /** Shortlist: this many by overall genre match, the rest taken round-robin from the best matches of each of the profile's own movies. */
     const val SHORTLIST_BY_SCORE = 20
     /** How many of the profile's own movies take a turn in the round-robin (strongest signals first). */

@@ -36,6 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -140,10 +144,12 @@ fun DetailScreen(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DetailContent(
+internal fun DetailContent(
     content: Content,
-    similar: List<Content>,
+    // Null while it is being looked up
+    similar: List<Content>?,
     onNavigate: (String) -> Unit,
     isInMyList: Boolean,
     onToggleMyList: () -> Unit,
@@ -394,14 +400,25 @@ private fun DetailContent(
                             }
                         }
                     } else {
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                        // Left and right stay in here: past the last one there is nothing beside it, and the nearest thing further right is the
+                        // bar at the top, which the remote jumped to.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties {
+                                    exit = { if (it == FocusDirection.Left || it == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+                                }
+                                .focusGroup()
+                        ) {
                             CastRow(
                                 cast = content.cast,
                                 modifier = Modifier.weight(1f),
                                 onNavigateUpPastRow = { returnToHero() },
                                 compact = compact
                             )
-                            if (similar.isNotEmpty()) {
+                            if (similar == null) {
+                                SimilarRowPlaceholder(title = "You May Also Like", modifier = Modifier.weight(2f), compact = compact)
+                            } else if (similar.isNotEmpty()) {
                                 // Movies get the smaller, landscape-card
                                 // treatment; the TV show fallback (a show with
                                 // no season data) keeps the original ContentRow

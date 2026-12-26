@@ -6501,3 +6501,23 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** if the TV or soundbar drops to stereo in the middle of a video (e.g. it was switched off while paused), that video stays in stereo until it is opened again. The built-in player and separate player apps are not changed.
 
 **Issues fixed:** VLC stuck in stereo until the app was restarted (to be confirmed on the TV).
+
+## Post-Milestone-201 -- TV: "Picked for you" and "You May Also Like" from the web app's "More like this" data
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** First group of bringing the TV app in line with the web app's new design (two rows of `docs/PARITY.md` in ArcTV-Web, both of 2026-12-26). "You May Also Like" listed whatever in the Home rows shared one genre with the title, in Home's order; "Picked for you" only compared the genres, directors and cast of what the Home rows happened to hold.
+
+**Changes:**
+- `SimilarTitlesApiClient` / `SimilarTitlesRepository` (new): `GET https://web.arctv.org/api/similar`, which needs no sign-in. Answers are kept in the cache folder for 5 days, one file a title, the newest 80; three requests at once. A late answer is still kept for the next time. Never throws.
+- `MoreLikeThis.kt` (new): the title page's row: the server's list, without blocked genres, up to 15. With fewer than 6 it is completed with the addon's own titles that share the most genres, two at least, of the same kind. The addon's whole catalogue is now only read then, not on every title page.
+- Title page: grey boxes the size of the cards while the row is looked up (`SimilarRowPlaceholder`; still ones, as many shimmering boxes stalled the Fire TV), and no row when nothing is found. The cards ask TMDB for its 500-pixel pictures, about a third of the download. A show with a list of episodes does not show the row (as before), so nothing is asked for there.
+- `data/recommend`: the web app's engine again, value for value. `Related.kt` (new) works out how close a title is to up to 12 liked and 3 disliked titles of the profile's; the score is closeness 0.6 + taste 0.4, then up to 40 percent for the rating; films and series are shared out as the profile likes them; nothing unreleased, unrated or below 5.5. Candidates now include titles that are on no Home row; those open through Cinemeta, or the first addon without it.
+- `HomeViewModel`: waits 4.5 s at most for the lists, and not at all with five kept. Blocked genres and the installed addons are part of what makes the row be worked out again. The ranking runs off the main thread.
+- Settings, Recommendations: "How it works" says so.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New or changed: `RelatedTest` and `RecommendTest` (the web app's own tests), `MoreLikeThisTest`, `SimilarTitlesRepositoryTest`, and `SimilarOnDetailTest` (the real title page driven with remote keys while loading, loaded and with nothing found). Once, not kept as a test: this engine and the web app's were given the same 738 real titles for three made-up profiles, with and without the lists and with three seeds; all 18 rows were the same, order, score and reason. The new client was also run against the live server.
+
+**Issues discovered:** on the first launch after this update "Picked for you" can appear a few seconds later than before, as nothing is kept yet. How long the lists take on a Fire TV Stick's own Wi-Fi is unmeasured.
+
+**Issues fixed:** on a movie's page, RIGHT on the last cast member with no row beside it jumped up to the top bar; it now stays.

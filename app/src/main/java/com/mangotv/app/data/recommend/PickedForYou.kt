@@ -41,7 +41,7 @@ fun excludedFromPicks(
     return ids
 }
 
-fun Content.toCandidate(): Candidate = Candidate(id, title, providerId, genres.map { it.name }, rating, type)
+fun Content.toCandidate(): Candidate = Candidate(id, title, providerId, genres.map { it.name }, rating, type, year)
 
 /** Looks a movie's or TV show's features up through the addon that listed it (one bounded, cached request). */
 suspend fun fetchMovieFeatures(providers: List<CatalogProvider>, ref: MovieRef): Features? {

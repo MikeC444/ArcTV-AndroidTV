@@ -18,6 +18,8 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Posters come alive: stop on one and it opens wide with its logo, rating and story.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
+- Picked for you just got a lot smarter: it now finds titles truly like the ones you love, even beyond your Home rows.
+- "You May Also Like" on a movie's page now shows movies that really are like it.
 - Continue Watching tells you exactly where you are, down to the minutes left.
 - Surround sound that stays: 5.1 now wakes up for every video in the VLC player, with no more restarting the app.
 - Pressing a direction on the remote can no longer close the app when focus has nowhere to go.

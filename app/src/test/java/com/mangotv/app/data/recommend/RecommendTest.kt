@@ -90,7 +90,7 @@ class RecommendTest {
     }
 
     @Test
-    fun `combines categories with the configured weights and renormalises when one is missing`() {
+    fun `combines categories with the configured weights and counts one the candidate says nothing about as nothing in common`() {
         val prefs = buildPreferences(collectInteractions(listOf(input("heist1", feedback = Feedback.LIKE))), mapOf("heist1" to meta.getValue("heist1")))
         val full = scoreCandidate(meta.getValue("heist2"), prefs)!!
         val expected = (categoryWeight(Category.GENRE) * full.categories.getValue(Category.GENRE) +
@@ -100,7 +100,7 @@ class RecommendTest {
         assertEquals(expected, full.score, 1e-9)
         val genreOnly = scoreCandidate(f(listOf("crime", "thriller")), prefs)!!
         assertEquals(listOf(Category.GENRE), genreOnly.categories.keys.toList())
-        assertEquals(genreOnly.categories.getValue(Category.GENRE), genreOnly.score, 1e-9)
+        assertEquals(RecommendConfig.CATEGORY_WEIGHT_GENRE * genreOnly.categories.getValue(Category.GENRE), genreOnly.score, 1e-9) // not a better match for listing no director
     }
 
     @Test
@@ -312,13 +312,13 @@ class RecommendTest {
     }
 
     @Test
-    fun `lets no single movie explain more than the maximum picks, and reasons stay truthful`() {
+    fun `lets no single movie explain more than its share of the picks, and reasons stay truthful`() {
         val counts = HashMap<String, Int>()
         for (item in goDiverse().items) {
             val m = Regex("^Because you watched (\\w+)$").matchEntire(item.reason ?: "")
             if (m != null) counts[m.groupValues[1]] = (counts[m.groupValues[1]] ?: 0) + 1
         }
-        assertTrue(counts.values.max() <= RecommendConfig.MAX_PICKS_PER_SOURCE)
+        assertTrue(counts.values.max() <= RecommendConfig.picksPerSource(own.size))
         assertTrue(counts.size >= 5)
     }
 
