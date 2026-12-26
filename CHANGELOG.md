@@ -6671,7 +6671,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** On main, except the text under the plans in Settings, which is on a branch. Built and unit-tested.
+**Status:** On main. Built and unit-tested.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
