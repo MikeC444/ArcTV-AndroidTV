@@ -38,6 +38,8 @@ internal object SettingsLook {
     /** A window over the page is solid, whatever the page's own greys are. */
     @Composable @ReadOnlyComposable fun window(original: Color): Color = pick(Color(0xFF1C1C21), original)
     val accent: Color @Composable @ReadOnlyComposable get() = pick(Color.White, ArcAccent)
+    /** What is drawn on the accent. (The surface's own grey is see-through in the modern look, and white.) */
+    val onAccent: Color @Composable @ReadOnlyComposable get() = pick(MangoBackground, MangoSurface)
     val heart: Color @Composable @ReadOnlyComposable get() = pick(Color.White, ArcViolet)
     val text2: Color @Composable @ReadOnlyComposable get() = pick(Color.White.copy(alpha = 0.8f), TextSecondary)
     val text3: Color @Composable @ReadOnlyComposable get() = pick(Color.White.copy(alpha = 0.72f), TextTertiary)

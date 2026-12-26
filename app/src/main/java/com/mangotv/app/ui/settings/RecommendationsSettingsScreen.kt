@@ -284,7 +284,7 @@ private fun RatedPoster(id: String, entry: FeedbackEntry, posterUrl: String?, li
                     Icon(
                         imageVector = if (liked) Icons.Filled.ThumbUp else Icons.Filled.ThumbDown,
                         contentDescription = null,
-                        tint = SettingsLook.surface,
+                        tint = SettingsLook.onAccent,
                         modifier = Modifier.width(14.dp).height(14.dp)
                     )
                 }

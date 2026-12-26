@@ -2,7 +2,9 @@ package com.mangotv.app.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,9 +15,11 @@ import com.mangotv.app.data.feedback.FeedbackEntry
 import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.provider.SavedListItem
 import com.mangotv.app.data.recommend.Feedback
+import com.mangotv.app.ui.components.LocalModernLook
 import com.mangotv.app.ui.theme.MangoTvTheme
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +57,7 @@ class RecommendationsScreenshotTest {
         SavedListItem(id = "s1", type = ContentType.TV_SHOW, title = "Saved Show", posterUrl = null, backdropUrl = null, year = null, rating = null, providerId = "p", watched = false)
     )
 
-    private fun draw(data: Map<String, FeedbackEntry>, removed: MutableList<String> = mutableListOf()) {
+    private fun draw(data: Map<String, FeedbackEntry>, removed: MutableList<String> = mutableListOf(), modern: Boolean = false) {
         val nav = FocusRequester(); val content = FocusRequester()
         rule.setContent {
             MangoTvTheme {
@@ -62,13 +66,13 @@ class RecommendationsScreenshotTest {
                     navFocusRequester = nav, paneContentFocusRequester = content, rowFocusRequesterFor = { FocusRequester() },
                     pane = { _, sidebar ->
                         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.then(androidx.compose.ui.Modifier).fillMaxSize()) {
-                            RecommendationsPanel(
+                            CompositionLocalProvider(LocalModernLook provides modern) { RecommendationsPanel(
                                 feedback = data, list = list,
                                 onRemove = { id, _ -> removed += id },
                                 onReset = { all -> removed += all.map { it.key } },
                                 contentFocusRequester = content, sidebarFocusRequester = sidebar,
                                 modifier = androidx.compose.ui.Modifier.weight(1f)
-                            )
+                            ) }
                         }
                     }
                 )
@@ -99,6 +103,27 @@ class RecommendationsScreenshotTest {
         rule.onNodeWithText("Not for me (3)").performClick()
         rule.waitForIdle()
         save("-notforme")
+    }
+
+    /** In the modern look the thumb was white on its white circle. */
+    @Test
+    fun theThumbOnARatedPosterCanBeSeen() {
+        draw(feedback, modern = true)
+        for ((tab, title) in listOf(null to "Interstellar", "Not for me (3)" to "Saw")) {
+            if (tab != null) rule.onNodeWithText(tab).performClick()
+            rule.waitForIdle()
+            save("-modern-$title")
+            // the poster is right over its title; its circle is 6 dp from the corner and 22 dp across
+            val name = rule.onNodeWithText(title).getUnclippedBoundsInRoot()
+            val left = name.left.value + 6
+            val top = name.top.value - 4 - 168 + 6
+            val view = rule.activity.window.decorView
+            val page = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(page))
+            val light = (4..17).flatMap { x -> (4..17).map { y -> android.graphics.Color.luminance(page.getPixel(((left + x) * 2).toInt(), ((top + y) * 2).toInt())) } }
+            assertTrue("$title: the circle is white ${light.max()}", light.max() > 0.9f)
+            assertTrue("$title: and the thumb on it dark ${light.count { it < 0.1f }}", light.count { it < 0.1f } > 30)
+        }
     }
 
     @Test
