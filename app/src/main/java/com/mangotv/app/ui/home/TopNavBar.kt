@@ -1,5 +1,7 @@
 package com.mangotv.app.ui.home
 
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.delay
 import com.mangotv.app.data.provider.ProviderRegistry
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -18,7 +20,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
@@ -243,12 +244,17 @@ fun TopNavBar(
 /** The order the links are drawn in: search first, as an icon, then the rest as they are. */
 fun navBarOrder(items: List<String>): List<String> = items.filter { it == SEARCH_NAV_LABEL } + items.filter { it != SEARCH_NAV_LABEL }
 
-/** The label the white pill was on last, whichever page's bar that was: every page draws a bar of its own, and the pill carries on from there. */
+/** The label the remote was on last and whether it still is, whichever page's bar that was: every page draws a bar of its own, and the pill carries on from there. */
 private var lastPillLabel: String? = null
+private var lastPillLit = false
+
+/** A bar that is new, or whose link was pressed, waits this long for the next page to take the remote before its white goes. */
+private const val PILL_WAIT_NEW_MS = 250L
+private const val PILL_WAIT_PRESSED_MS = 1_000L
 
 /**
- * The links, with one pill that glides between them. While the remote is on the links the pill is white and goes where the remote goes, and the name it lies
- * on is black exactly where the white covers it; while the remote is in the page below, it rests on the page you are on as a quiet grey.
+ * The links. While the remote is on them one white pill glides to where it goes, and the name it lies on is black exactly where the white covers it. The page
+ * you are on has a quiet grey mark. When the remote leaves, the white fades where it is: gliding back while it fades, it would hide the names on its way in grey.
  */
 @Composable
 private fun NavLinks(
@@ -263,7 +269,9 @@ private fun NavLinks(
     val places = remember(labels) { mutableStateMapOf<String, Pair<Float, Float>>() }
     val left = remember { Animatable(Float.NaN) }
     val right = remember { Animatable(Float.NaN) }
-    val target = (focused ?: selected)?.takeIf { it in labels }
+    val white = remember { Animatable(if (lastPillLit) 1f else 0f) }
+    var wait by remember { mutableLongStateOf(PILL_WAIT_NEW_MS) }
+    val target = (focused ?: lastPillLabel.takeIf { left.value.isNaN() })?.takeIf { it in labels }
     val place = target?.let { places[it] }
     LaunchedEffect(target, place) {
         if (place == null) return@LaunchedEffect
@@ -272,36 +280,53 @@ private fun NavLinks(
             left.snapTo(from.first)
             right.snapTo(from.second)
         }
-        lastPillLabel = target
+        if (focused == null) return@LaunchedEffect
+        if (white.value < 0.02f) { // there is nothing to be seen gliding
+            left.snapTo(place.first)
+            right.snapTo(place.second)
+            return@LaunchedEffect
+        }
         launch { left.animateTo(place.first, NavPillSpec) }
         right.animateTo(place.second, NavPillSpec)
     }
-    val white by animateFloatAsState(if (focused != null) 1f else 0f, tween(180), label = "navPillWhite")
+    LaunchedEffect(focused) {
+        val on = focused
+        if (on != null) {
+            lastPillLabel = on
+            lastPillLit = true
+            wait = 0L
+            white.animateTo(1f, tween(180))
+        } else {
+            if (wait == 0L) lastPillLit = false
+            delay(wait)
+            if (wait == PILL_WAIT_NEW_MS) lastPillLit = false // the page itself has the remote
+            white.animateTo(0f, tween(180))
+        }
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.drawWithContent {
-            // the page you are on keeps a quiet mark of its own while the pill is away from it
+            val lit = if (left.value.isNaN()) 0f else white.value
+            val corner = CornerRadius(size.height / 2f)
             selected?.let { places[it] }?.let { (l, r) ->
-                drawRoundRect(NavRestPill.copy(alpha = 0.14f * white), Offset(l, 0f), Size(r - l, size.height), CornerRadius(size.height / 2f))
+                drawRoundRect(NavRestPill.copy(alpha = 0.26f - 0.12f * lit), Offset(l, 0f), Size(r - l, size.height), corner)
             }
-            if (left.value.isNaN()) {
+            if (lit < 0.02f) {
                 drawContent()
                 return@drawWithContent
             }
             val pill = Rect(left.value, 0f, right.value, size.height)
-            val corner = CornerRadius(size.height / 2f)
-            drawRoundRect(lerp(NavRestPill.copy(alpha = 0.26f), Color.White, white), pill.topLeft, pill.size, corner)
-            if (white < 0.02f) {
+            drawRoundRect(Color.White.copy(alpha = lit), pill.topLeft, pill.size, corner)
+            // white names, and black inside the pill once it is light enough for that: anything in between could not be read half way
+            if (lit < 0.45f) {
                 drawContent()
                 return@drawWithContent
             }
-            // white names outside the pill, and the same names in black inside it
             val path = Path().apply { addRoundRect(RoundRect(pill, corner)) }
             clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
             clipPath(path) {
-                val ink = Paint().apply { colorFilter = ColorFilter.tint(lerp(Color.White, Color.Black, white)) }
-                drawContext.canvas.saveLayer(pill, ink)
+                drawContext.canvas.saveLayer(pill, BlackNames)
                 this@drawWithContent.drawContent()
                 drawContext.canvas.restore()
             }
@@ -310,7 +335,11 @@ private fun NavLinks(
         labels.forEach { label ->
             NavItem(
                 label = label,
-                onClick = { onItemClick(label) },
+                onClick = {
+                    // the white stays where it was pressed until the next page's bar has it there
+                    if (label != selected) wait = PILL_WAIT_PRESSED_MS
+                    onItemClick(label)
+                },
                 modifier = Modifier.onPlaced { at ->
                     val x = at.positionInParent().x
                     val edges = x to x + at.size.width
@@ -323,6 +352,8 @@ private fun NavLinks(
         }
     }
 }
+
+private val BlackNames = Paint().apply { colorFilter = ColorFilter.tint(Color.Black) }
 
 /** One link. It has no outline of its own: the white pill behind it is what shows where the remote is. */
 @Composable

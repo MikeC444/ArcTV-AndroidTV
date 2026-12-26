@@ -92,7 +92,7 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(if (separate) 7.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (separate) 7.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
                 .then(if (separate) Modifier.horizontalScroll(scroll) else Modifier)
@@ -112,9 +112,19 @@ fun SlideTabs(choices: Choices, requester: FocusRequester, modifier: Modifier = 
                     if (left.value.isNaN()) return@drawWithContent drawContent()
                     val pill = Rect(left.value, up, right.value, up + high)
                     drawRoundRect(Color.White, pill.topLeft, pill.size, round)
-                    places[focused]?.let { (l, r) ->
+                    val line = 2.5.dp.toPx()
+                    // in a bar the ring is inside the button's own edge: around it, it would lie over the white pill beside it and over the bar's edge
+                    if (!separate) places[focused]?.let { (l, r) ->
+                        fun ring(color: Color, inset: Float, width: Float) {
+                            val at = inset + width / 2
+                            drawRoundRect(color, Offset(l + at, up + at), Size(r - l - 2 * at, high - 2 * at), CornerRadius(high / 2 - at), Stroke(width))
+                        }
+                        ring(Color.White, 0f, line)
+                        // a dark line shows it on a white pill
+                        if (focused == choices.chosen) ring(Color.Black.copy(alpha = 0.85f), line, 1.8.dp.toPx())
+                    }
+                    if (separate) places[focused]?.let { (l, r) ->
                         val gap = 1.5.dp.toPx()
-                        val line = 2.5.dp.toPx()
                         val out = gap + line / 2
                         // a dark line keeps the ring apart from a white pill under it
                         if (focused == choices.chosen) drawRoundRect(Color.Black.copy(alpha = 0.75f), Offset(l - gap / 2, up - gap / 2), Size(r - l + gap, high + gap), CornerRadius((high + gap) / 2), Stroke(gap * 1.2f))
