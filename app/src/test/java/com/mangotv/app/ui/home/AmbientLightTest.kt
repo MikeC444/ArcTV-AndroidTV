@@ -39,7 +39,7 @@ class AmbientLightTest {
 
     @Test
     fun `at its foot only the page's own dark is left`() {
-        val light = ambientLight(picture { _, _ -> 0xFF4020 }, w, h, foot = 0.3f)
+        val light = ambientLight(picture { _, _ -> 0xFF4020 }, w, h, LightFall(foot = 0.3f))
         assertEquals(0xFF08080A.toInt(), light.at(30, LIGHT_H - 1))
         assertTrue(light.at(30, LIGHT_H / 2).red > 80)
     }
@@ -54,5 +54,23 @@ class AmbientLightTest {
         assertEquals("https://images.metahub.space/background/small/tt1/img", lightPictureUrl("https://images.metahub.space/background/medium/tt1/img"))
         assertEquals("https://image.tmdb.org/t/p/w300/a.jpg", lightPictureUrl("https://image.tmdb.org/t/p/original/a.jpg"))
         assertEquals("https://x.org/a.jpg", lightPictureUrl("https://x.org/a.jpg"))
+    }
+
+    @Test
+    fun `it falls off down the page as asked, never past what it started with`() {
+        val fall = LightFall(top = 0.72f, bottom = 0.32f)
+        assertEquals(0.72f, fall.at(0f), 0.001f)
+        assertEquals(0.72f, fall.at(0.2f), 0.001f)
+        assertEquals(0.32f, fall.at(1f), 0.001f)
+        val light = ambientLight(picture { _, _ -> 0xFF4020 }, w, h, fall)
+        assertTrue(light.at(30, 2).red > light.at(30, LIGHT_H - 2).red * 1.8)
+        assertTrue("it never goes out", light.at(30, LIGHT_H - 1).red > 25)
+    }
+
+    @Test
+    fun `all of a poster counts, not only its middle`() {
+        // red at the very top and bottom, blue in the middle: a landscape crop would see blue only
+        val light = ambientLight(IntArray(40 * 60) { (0xFF shl 24) or if (it / 40 in 20 until 40) 0x2020C0 else 0xC02020 }, 40, 60)
+        assertTrue(light.at(32, 1).red > light.at(32, 1).blue)
     }
 }

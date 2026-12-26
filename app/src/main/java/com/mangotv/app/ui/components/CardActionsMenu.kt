@@ -65,6 +65,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,6 +77,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.auth.GuestGate
@@ -122,8 +128,13 @@ class CardActionsMenuState {
     // Home button, since that's this app's other default-focus target).
     private var originFocusRequester: FocusRequester? = null
 
-    fun open(content: Content) {
+    /** Where the card is, for the menu that opens beside it (null: in the middle of the screen). */
+    internal var place: CardPlace? = null
+        private set
+
+    fun open(content: Content, place: CardPlace? = null) {
         target = content
+        this.place = place
         canFocusActions = false
         originFocusRequester = null
     }
@@ -184,7 +195,7 @@ private suspend fun restoreCardFocus(requester: FocusRequester?, fallback: (() -
 /** The Play button's fill: the accent cyan, lightened so dark text on it reads at a distance (the web app's same tint). */
 private val PlayFill: Color get() = lerp(ArcCyan, Color.White, 0.38f)
 
-private fun formatElapsed(positionMs: Long): String {
+internal fun formatElapsed(positionMs: Long): String {
     val totalMinutes = (positionMs / 60_000L).coerceAtLeast(0L)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
@@ -287,15 +298,12 @@ fun CardActionsMenuOverlay(
     val providerId = content.providerId
     val target = FeedbackTarget(content.id, content.title, content.providerId, content.type, content.posterUrl)
 
-    CardActionsMenuPanel(
-        content = content,
+    val actions = CardActions(
         isInMyList = isInMyList,
         isWatched = isWatched,
         feedback = feedback,
         plusActive = plusStatus.active,
         plusLocked = !plusStatus.active && plusAskEligible,
-        firstFocusRequester = firstRowFocusRequester,
-        modifier = modifier,
         onPlay = { if (providerId != null) dismissAndNavigate(resolvePlayRoute(content)) },
         // My List, Watched, Like and Not for me leave the menu open, so the person sees the change and can undo it; a guest, who is sent to
         // sign in instead, has the menu closed so it does not sit in front of that.
@@ -345,10 +353,37 @@ fun CardActionsMenuOverlay(
             null
         }
     )
+    // the remote's Menu button, which opens it, closes it too
+    val closesOnMenu = modifier.onPreviewKeyEvent { event ->
+        if (event.key != Key.Menu) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyUp) state.dismiss()
+        true
+    }
+    if (isOriginalLayout()) CardActionsMenuPanel(content, actions, firstRowFocusRequester, closesOnMenu)
+    else PosterMenu(content, actions, firstRowFocusRequester, state.place, armed = state.canFocusActions, modifier = closesOnMenu)
 }
 
+/** What a card's menu shows as switched on, and what its entries do. */
+class CardActions(
+    val isInMyList: Boolean,
+    val isWatched: Boolean,
+    val feedback: Feedback?,
+    val plusActive: Boolean,
+    // Without Plus (and allowed to be asked): Like / Not for me still show, tagged Plus, and pressing them opens the invitation.
+    val plusLocked: Boolean = false,
+    val onPlay: () -> Unit,
+    val onToggleMyList: () -> Unit,
+    val onToggleWatched: () -> Unit,
+    val onLike: () -> Unit,
+    val onDislike: () -> Unit,
+    val onRemoveFromPicked: () -> Unit,
+    val onViewDetails: () -> Unit,
+    val onRemoveFromContinueWatching: (() -> Unit)?,
+    val onChooseSource: (() -> Unit)?
+)
+
 /**
- * The menu itself, with everything it needs handed in (also drawn on its own by the screenshot test). Laid out like the web app's: a small
+ * The menu of the original layout, with everything it needs handed in (also drawn on its own by the screenshot test). Laid out like the web app's: a small
  * poster with the title beside it, one big Play (or Resume) button, a two-by-two grid of My List / Watched / Like / Not for me, then a
  * short list of the other actions. Kept compact because the screen is only 540 dp tall.
  */
@@ -356,24 +391,10 @@ fun CardActionsMenuOverlay(
 @Composable
 internal fun CardActionsMenuPanel(
     content: Content,
-    isInMyList: Boolean,
-    isWatched: Boolean,
-    feedback: Feedback?,
-    plusActive: Boolean,
-    // Without Plus (and allowed to be asked): Like / Not for me still show, tagged Plus, and pressing them opens the invitation.
-    plusLocked: Boolean = false,
+    actions: CardActions,
     firstFocusRequester: FocusRequester,
-    onPlay: () -> Unit,
-    onToggleMyList: () -> Unit,
-    onToggleWatched: () -> Unit,
-    onLike: () -> Unit,
-    onDislike: () -> Unit,
-    onRemoveFromPicked: () -> Unit,
-    onViewDetails: () -> Unit,
-    onRemoveFromContinueWatching: (() -> Unit)?,
-    onChooseSource: (() -> Unit)?,
     modifier: Modifier = Modifier
-) {
+) = with(actions) {
     val watchProgress = content.watchProgress
     Box(
         modifier = modifier

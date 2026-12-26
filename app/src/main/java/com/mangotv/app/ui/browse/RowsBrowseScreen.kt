@@ -1,5 +1,6 @@
 package com.mangotv.app.ui.browse
 
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.provider.ProviderRegistry
 import com.mangotv.app.data.provider.streamingServiceById
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -541,6 +542,12 @@ enum class CatalogSort(val label: String) {
     NEWEST("Newest")
 }
 
+fun List<Content>.sortedFor(sort: CatalogSort): List<Content> = when (sort) {
+    CatalogSort.FEATURED -> this
+    CatalogSort.HIGHEST_RATED -> sortedByDescending { it.rating ?: -1.0 }
+    CatalogSort.NEWEST -> sortedByDescending { it.year ?: -1 }
+}
+
 /**
  * A row of sort pills above Movies/TV Shows/Genre Results' grid -- same
  * pill look SourceFilterBar already established for the Sources screen's
@@ -728,11 +735,7 @@ private fun RowsBrowseGridContent(
     // catalogue has is still shown, just reordered -- so there's no
     // separate "nothing matches" state to handle below.
     val sortedItems = remember(items, selectedSort) {
-        when (selectedSort) {
-            CatalogSort.FEATURED -> items
-            CatalogSort.HIGHEST_RATED -> items.sortedByDescending { it.rating ?: -1.0 }
-            CatalogSort.NEWEST -> items.sortedByDescending { it.year ?: -1 }
-        }
+        items.sortedFor(selectedSort)
     }
 
     val rows = remember(sortedItems, columns) { sortedItems.chunked(columns) }
@@ -1136,12 +1139,12 @@ private fun RowsBrowseGridContent(
 
 @Composable
 fun MoviesScreen(onNavigate: (String) -> Unit, viewModel: MoviesViewModel = viewModel()) {
-    TypeBrowseScreen(title = "Movies", onNavigate = onNavigate, viewModel = viewModel)
+    if (isOriginalLayout()) TypeBrowseScreen(title = "Movies", onNavigate = onNavigate, viewModel = viewModel) else TypeWall(title = "Movies", onNavigate = onNavigate, viewModel = viewModel)
 }
 
 @Composable
 fun TvShowsScreen(onNavigate: (String) -> Unit, viewModel: TvShowsViewModel = viewModel()) {
-    TypeBrowseScreen(title = "TV Shows", onNavigate = onNavigate, viewModel = viewModel)
+    if (isOriginalLayout()) TypeBrowseScreen(title = "TV Shows", onNavigate = onNavigate, viewModel = viewModel) else TypeWall(title = "TV Shows", onNavigate = onNavigate, viewModel = viewModel)
 }
 
 /**

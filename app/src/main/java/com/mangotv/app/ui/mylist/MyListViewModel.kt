@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** My List's own filter, independent of RowsBrowseContent's generic filter bar plumbing. ALL mixes manually-added and watched titles together (the default) -- WATCHED narrows to only titles the player has marked watched. */
@@ -42,6 +43,9 @@ class MyListViewModel(application: Application) : AndroidViewModel(application) 
         val filtered = if (filter == MyListFilter.WATCHED) items.filter { it.watched } else items
         RowsBrowseUiState.Loaded(sections = sortSavedItems(filtered, sort).toSections())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RowsBrowseUiState.Loading)
+
+    /** Whether anything is saved at all, whatever the filter shows. */
+    val hasAny: StateFlow<Boolean> = myListRepository.items.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, myListRepository.items.value.isNotEmpty())
 
     fun selectFilter(filter: MyListFilter) {
         _selectedFilter.value = filter

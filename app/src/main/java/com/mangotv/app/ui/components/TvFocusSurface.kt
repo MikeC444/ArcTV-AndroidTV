@@ -287,6 +287,14 @@ fun TvFocusSurface(
         // touch-driven onClick/onLongClick (still wired below) keep
         // working exactly as before.
         boxModifier = boxModifier.onPreviewKeyEvent { event ->
+            // The remote's Menu button opens the same thing at once, on its release, so there is nothing left of the press for what it opens to react to.
+            if (event.key == Key.Menu) {
+                if (event.type == KeyEventType.KeyUp) {
+                    onLongClick()
+                    onLongClickKeyReleased?.invoke(selfFocusRequester)
+                }
+                return@onPreviewKeyEvent true
+            }
             if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
                 return@onPreviewKeyEvent false
             }

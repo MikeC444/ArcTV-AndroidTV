@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -41,6 +42,9 @@ import com.mangotv.app.data.model.RowStyle
 import com.mangotv.app.data.model.WatchProgress
 import com.mangotv.app.data.provider.HomeRowPreferences
 import com.mangotv.app.ui.home.original.originalOrder
+import com.mangotv.app.ui.components.CardActionsMenuOverlay
+import com.mangotv.app.ui.components.CardActionsMenuState
+import com.mangotv.app.ui.components.LocalCardActionsMenu
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoTvTheme
@@ -102,7 +106,9 @@ class HomeRemoteTest {
 
     private fun row(id: String, name: String, shift: Int) = HomeSection(id, name, (catalogue.drop(shift) + catalogue.take(shift)))
 
-    private val layout get() = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MangoTvApplication).container.layoutPreferencesRepository
+    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MangoTvApplication
+    private val layout get() = app.container.layoutPreferencesRepository
+    private val menu = CardActionsMenuState()
 
     @After fun backToModern() = layout.set(LayoutChoice.MODERN)
 
@@ -116,7 +122,7 @@ class HomeRemoteTest {
         rule.setContent {
             val input = LocalInputModeManager.current
             LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
-            if (input.inputMode == InputMode.Keyboard) MangoTvTheme {
+            if (input.inputMode == InputMode.Keyboard) MangoTvTheme { CompositionLocalProvider(LocalCardActionsMenu provides menu) {
                 Box(Modifier.fillMaxSize().background(MangoBackground)) {
                     HomeContent(
                         state = HomeUiState.Success(hero, listOf(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).let { if (original) originalOrder(it) else it }, heroPending),
@@ -124,8 +130,10 @@ class HomeRemoteTest {
                         trailers = HomeTrailers(null, autoplay = true, sound = true, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
                         original = original
                     )
+                    val c = app.container
+                    CardActionsMenuOverlay(menu, c.myListRepository, c.continueWatchingSyncRepository, c.guestGate, c.feedbackRepository, c.plusRepository, c.pickedStateRepository, onNavigate = {}, resolvePlayRoute = { "" })
                 }
-            }
+            } }
         }
         settle()
     }
@@ -334,5 +342,39 @@ class HomeRemoteTest {
         press(Key.DirectionRight, 3)
         focusIsOn("Search") // after TV Shows, as a word
         rule.onNodeWithText("Search").assertExists()
+    }
+
+    @Test
+    fun `the Menu button opens the menu beside an open poster, which closes, and Back opens it again`() {
+        showHome()
+        press(Key.DirectionDown, 3)
+        press(Key.DirectionRight)
+        press(Key.Menu)
+        settle()
+        focusIsOn("Resume from 50m")
+        val sizes = HomeSizes(960.dp, 540.dp)
+        val poster = menu.place!!.bounds()!!
+        with(rule.density) {
+            assertEquals("the poster is closed", sizes.panelWidth.value, poster.width.toDp().value, 1f)
+            assertEquals("and the menu next to it", (poster.right.toDp() + 14.dp + 12.dp).value, onFocused().getUnclippedBoundsInRoot().left.value, 1f)
+        }
+        save("9-menu")
+        press(Key.Menu)
+        settle()
+        assertEquals(null, menu.target)
+        assertEquals(sizes.openWidth.value, onFocused().getUnclippedBoundsInRoot().let { it.right - it.left }.value, 2f)
+    }
+
+    @Test
+    fun `in the original layout the menu is the one in the middle, and the Menu button closes it as well`() {
+        showHome(original = true)
+        press(Key.DirectionDown, 2)
+        press(Key.Menu)
+        settle()
+        assertTrue(menu.target != null)
+        save("10-original-menu")
+        press(Key.Menu)
+        settle()
+        assertEquals(null, menu.target)
     }
 }

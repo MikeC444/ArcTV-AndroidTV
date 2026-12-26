@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mangotv.app.data.model.Content
+import com.mangotv.app.ui.components.CardPlace
 import com.mangotv.app.ui.components.LocalCardActionsMenu
+import com.mangotv.app.ui.components.cardPlace
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.components.rememberOpaqueImageRequest
 import com.mangotv.app.ui.theme.MangoDimens
@@ -181,13 +183,15 @@ private fun SimilarCard(content: Content, onClick: () -> Unit) {
     // this row uses its own smaller card layout (see SimilarRow's own doc)
     // but should still offer the same actions as every other card.
     val cardActionsMenu = LocalCardActionsMenu.current
+    val place = remember { CardPlace(MangoDimens.CardCornerRadius) }
     TvFocusSurface(
         onClick = onClick,
-        onLongClick = { cardActionsMenu.open(content) },
+        onLongClick = { cardActionsMenu.open(content, place) },
         onLongClickKeyReleased = { requester -> cardActionsMenu.armFocus(requester) },
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         backgroundColor = MangoSurface,
         modifier = Modifier
+            .cardPlace(place)
             .width(SimilarCardWidth)
             .height(SimilarCardHeight),
         bringIntoViewOnFocus = false

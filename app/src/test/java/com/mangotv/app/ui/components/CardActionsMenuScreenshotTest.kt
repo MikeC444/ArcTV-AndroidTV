@@ -7,6 +7,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.model.WatchProgress
@@ -52,13 +53,15 @@ class CardActionsMenuScreenshotTest {
         rule.setContent {
             MangoTvTheme {
                 CardActionsMenuPanel(
-                    content = content, isInMyList = inList, isWatched = watched, feedback = feedback, plusActive = plus,
-                    firstFocusRequester = FocusRequester(),
+                    content = content, firstFocusRequester = FocusRequester(),
+                    actions = CardActions(
+                    isInMyList = inList, isWatched = watched, feedback = feedback, plusActive = plus,
                     onPlay = { calls += "play" }, onToggleMyList = { calls += "list" }, onToggleWatched = { calls += "watched" },
                     onLike = { calls += "like" }, onDislike = { calls += "dislike" }, onRemoveFromPicked = { calls += "picked" },
                     onViewDetails = { calls += "details" },
                     onRemoveFromContinueWatching = if (withCw) ({ calls += "cw" }) else null,
                     onChooseSource = { calls += "source" }
+                    )
                 )
             }
         }
@@ -124,10 +127,12 @@ class CardActionsMenuScreenshotTest {
             var watched by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             MangoTvTheme {
                 CardActionsMenuPanel(
-                    content = movie(), isInMyList = inList, isWatched = watched, feedback = null, plusActive = false,
-                    firstFocusRequester = FocusRequester(),
+                    content = movie(), firstFocusRequester = FocusRequester(),
+                    actions = CardActions(
+                    isInMyList = inList, isWatched = watched, feedback = null, plusActive = false,
                     onPlay = {}, onToggleMyList = { inList = !inList }, onToggleWatched = { watched = !watched },
                     onLike = {}, onDislike = {}, onRemoveFromPicked = {}, onViewDetails = {}, onRemoveFromContinueWatching = null, onChooseSource = {}
+                    )
                 )
             }
         }
@@ -165,5 +170,29 @@ class CardActionsMenuScreenshotTest {
             rule.onNodeWithText(label).performClick()
             assertEquals(label, listOf(call), calls)
         }
+    }
+
+    @Test
+    fun theModernMenuWithEverythingInItStaysOnTheScreen() {
+        val picked = movie(WatchProgress(positionMs = 25 * 60_000L, durationMs = 6_000_000L), picked = true)
+        rule.setContent {
+            MangoTvTheme {
+                PosterMenu(
+                    picked,
+                    CardActions(
+                        isInMyList = true, isWatched = false, feedback = Feedback.LIKE, plusActive = true, onPlay = { calls += "play" }, onToggleMyList = {}, onToggleWatched = {},
+                        onLike = {}, onDislike = {}, onRemoveFromPicked = { calls += "picked" }, onViewDetails = {}, onRemoveFromContinueWatching = {}, onChooseSource = {}
+                    ),
+                    FocusRequester(), place = null, armed = true
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Resume from 25m").performClick()
+        rule.onNodeWithText("In My List").assertExists()
+        rule.onNodeWithText("Remove from Continue Watching").assertExists()
+        save("-modern-menu")
+        rule.onNodeWithText("Remove from Picked for you").performScrollTo().performClick()
+        org.junit.Assert.assertEquals(listOf("play", "picked"), calls)
     }
 }

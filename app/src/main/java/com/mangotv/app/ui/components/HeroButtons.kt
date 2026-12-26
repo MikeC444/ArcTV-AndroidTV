@@ -72,20 +72,20 @@ private val OpenSpec = tween<Float>(durationMillis = 280, easing = CubicBezierEa
 private val RingSpec = tween<Float>(durationMillis = 140)
 
 /** Where the remote is: a white ring around a white button, with a dark line between the two so it stands out on any picture. */
-private fun Modifier.focusRing(shown: () -> Float) = drawBehind {
+internal fun Modifier.focusRing(corner: Dp? = null, shown: () -> Float) = drawBehind {
     val alpha = shown()
     if (alpha <= 0.01f) return@drawBehind
     fun ring(out: Dp, width: Dp, color: Color) {
         val o = out.toPx() - width.toPx() / 2f
-        drawRoundRect(color, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(size.height / 2f + o), Stroke(width.toPx()), alpha = alpha)
+        drawRoundRect(color, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius((corner?.toPx() ?: (size.height / 2f)) + o), Stroke(width.toPx()), alpha = alpha)
     }
     ring(2.5.dp, 3.dp, MangoBackground)
     ring(5.dp, 2.5.dp, Color.White)
 }
 
-/** The white Play button of the featured card. */
+/** The white Play button of the featured card (and, with another [label] and [icon], the one button of a page that has nothing to show). */
 @Composable
-fun HeroPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, focusUp: FocusRequester? = null) {
+fun HeroPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, focusUp: FocusRequester? = null, label: String = "Play", icon: ImageVector = HeroIcons.Play) {
     var focused by remember { mutableStateOf(false) }
     val ring by animateFloatAsState(if (focused) 1f else 0f, RingSpec, label = "heroPlayRing")
     TvFocusSurface(
@@ -102,9 +102,9 @@ fun HeroPlayButton(onClick: () -> Unit, modifier: Modifier = Modifier, focusRequ
         onFocusChanged = { focused = it }
     ) {
         Row(Modifier.fillMaxHeight().padding(start = 19.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(HeroIcons.Play, contentDescription = null, tint = Color.Black, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = Color.Black, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(7.dp))
-            Text("Play", color = Color.Black, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), fontWeight = FontWeight.ExtraBold)
+            Text(label, color = Color.Black, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), fontWeight = FontWeight.ExtraBold)
         }
     }
 }

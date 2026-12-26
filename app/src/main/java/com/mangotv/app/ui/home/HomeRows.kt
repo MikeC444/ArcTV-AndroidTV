@@ -86,7 +86,11 @@ import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.HomeSection
 import com.mangotv.app.data.model.RowStyle
 import com.mangotv.app.data.trailer.TrailerPlayer
+import com.mangotv.app.ui.components.CardPlace
+import com.mangotv.app.ui.components.FirstPicture
 import com.mangotv.app.ui.components.LocalCardActionsMenu
+import com.mangotv.app.ui.components.cardPlace
+import com.mangotv.app.ui.components.metahub
 import com.mangotv.app.ui.components.StreamingTile
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.components.rememberOpaqueImageRequest
@@ -393,30 +397,6 @@ private fun PanelInfo(content: Content?, details: PanelDetails?, start: Dp, widt
     }
 }
 
-private val IMDB_ID = Regex("^tt\\d+$")
-
-private fun metahub(kind: String, id: String): String? = if (IMDB_ID.matches(id)) "https://images.metahub.space/$kind/medium/$id/img" else null
-
-/** The first of [sources] that loads, or [fallback] when none does. */
-@Composable
-private fun BoxScope.FirstPicture(sources: List<String?>, description: String?, modifier: Modifier, contentScale: ContentScale, alignment: Alignment, opaque: Boolean, fallback: @Composable BoxScope.() -> Unit = {}) {
-    val urls = remember(sources) { sources.filterNot { it.isNullOrBlank() }.distinct() }
-    var failed by remember(urls) { mutableIntStateOf(0) }
-    val url = urls.getOrNull(failed)
-    if (url == null) {
-        fallback()
-        return
-    }
-    AsyncImage(
-        model = if (opaque) rememberOpaqueImageRequest(url) else url,
-        contentDescription = description,
-        contentScale = contentScale,
-        alignment = alignment,
-        onError = { failed++ },
-        modifier = modifier
-    )
-}
-
 /** One poster of a [HomePanelRow]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -432,6 +412,7 @@ private fun HomePanel(
     onFocusChanged: (Boolean) -> Unit
 ) {
     val menu = LocalCardActionsMenu.current
+    val place = remember(sizes) { CardPlace(corner = 10.dp, restWidth = sizes.panelWidth) }
     // read while laying out and drawing only, so opening never recomposes the poster on every frame
     val openness = animateFloatAsState(if (open) 1f else 0f, tween(PANEL_MS, easing = PanelEasing), label = "panelOpen")
     val wide by remember { derivedStateOf { openness.value > 0f } }
@@ -439,9 +420,9 @@ private fun HomePanel(
 
     TvFocusSurface(
         onClick = onClick,
-        onLongClick = { menu.open(content) },
+        onLongClick = { menu.open(content, place) },
         onLongClickKeyReleased = { requester -> menu.armFocus(requester) },
-        modifier = modifier.layout { measurable, _ ->
+        modifier = modifier.cardPlace(place).layout { measurable, _ ->
             val rest = sizes.panelWidth.toPx()
             val width = (rest + (sizes.openWidth.toPx() - rest) * openness.value).roundToInt()
             val child = measurable.measure(Constraints.fixed(width, sizes.panelHeight.roundToPx()))

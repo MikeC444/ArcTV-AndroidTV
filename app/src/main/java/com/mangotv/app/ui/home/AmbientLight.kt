@@ -17,7 +17,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import coil.imageLoader
@@ -53,6 +55,18 @@ private const val DARKEST = 0.15f
 private const val RICHNESS = 0.55f
 
 private const val FADE_MS = 1200
+
+/**
+ * How the light falls off down the page: [top] of it down to a fifth of the way, [bottom] of it at the foot of the page, and over the last [foot] share of the
+ * height it goes out altogether.
+ */
+data class LightFall(val foot: Float = 0f, val top: Float = 1f, val bottom: Float = 1f) {
+    /** The share of the light left at [y], 0 at the top to 1 at the bottom. */
+    fun at(y: Float): Float {
+        val out = if (foot <= 0f) 1f else ((1f - y) / foot).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+        return out * (top + (bottom - top) * ((y - 0.2f) / 0.8f).coerceIn(0f, 1f))
+    }
+}
 private const val AHEAD_MS = 3000L
 
 /** Red, green and blue of a small picture, 0 to 1, one after another. */
@@ -89,11 +103,11 @@ private fun Colours.softened(radius: Int): Colours {
  * evened out: a dark picture still gives light, and a white one never so much that white text on it is hard to read.
  *
  * The result is [LIGHT_W] by [LIGHT_H] ARGB pixels without any detail, to be stretched over the page: a Fire TV Stick then only draws one small picture, and
- * nothing is ever blurred while it is on the screen. [foot] is the share of the height, at the bottom, over which it fades into the page.
+ * nothing is ever blurred while it is on the screen. A poster counts whole; of a landscape picture only the part a card shows does.
  */
-fun ambientLight(pixels: IntArray, width: Int, height: Int, foot: Float = 0f): IntArray {
+fun ambientLight(pixels: IntArray, width: Int, height: Int, fall: LightFall = LightFall()): IntArray {
     // the part of the picture the card shows, brought down to a very small one: every spot is the mean of what it covers
-    val shownHeight = minOf(height, width * PICTURE_H / PICTURE_W).coerceAtLeast(1)
+    val shownHeight = if (height > width) height else minOf(height, width * PICTURE_H / PICTURE_W).coerceAtLeast(1)
     val top = (height - shownHeight) / 2
     val small = Colours(PICTURE_W, PICTURE_H)
     for (y in 0 until PICTURE_H) for (x in 0 until PICTURE_W) {
@@ -139,11 +153,7 @@ fun ambientLight(pixels: IntArray, width: Int, height: Int, foot: Float = 0f): I
     return IntArray(LIGHT_W * LIGHT_H) { i ->
         val x = i % LIGHT_W
         val y = i / LIGHT_W
-        // how much of the light is left here: all of it, down to nothing at the very bottom, where only the page's own dark is
-        val left = if (foot <= 0f) 1f else {
-            val t = ((1f - (y + 0.5f) / (LIGHT_H - 0.5f)) / foot).coerceIn(0f, 1f)
-            t * t * (3f - 2f * t)
-        }
+        val left = fall.at((y + 0.5f) / (LIGHT_H - 0.5f)) // the rest is the page's own dark
         var argb = 0xFF
         for (c in 0..2) {
             val even = (light.at(x, y, c) / share).coerceAtMost(1f)
@@ -164,14 +174,14 @@ fun lightPictureUrl(url: String): String = url.replace(METAHUB_PICTURE, "$1small
 private val lights = LruCache<String, ImageBitmap>(48)
 
 /** The light of the picture at [url], made once; null when the picture does not load. */
-internal suspend fun loadAmbientLight(context: Context, url: String, foot: Float): ImageBitmap? {
-    val key = "$foot $url"
+internal suspend fun loadAmbientLight(context: Context, url: String, fall: LightFall): ImageBitmap? {
+    val key = "$fall $url"
     lights.get(key)?.let { return it }
     val bitmap = smallPicture(context, lightPictureUrl(url)) ?: (if (lightPictureUrl(url) != url) smallPicture(context, url) else null) ?: return null
     return withContext(Dispatchers.Default) {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        Bitmap.createBitmap(ambientLight(pixels, bitmap.width, bitmap.height, foot), LIGHT_W, LIGHT_H, Bitmap.Config.ARGB_8888).asImageBitmap()
+        Bitmap.createBitmap(ambientLight(pixels, bitmap.width, bitmap.height, fall), LIGHT_W, LIGHT_H, Bitmap.Config.ARGB_8888).asImageBitmap()
     }.also { lights.put(key, it) }
 }
 
@@ -186,33 +196,51 @@ private suspend fun smallPicture(context: Context, url: String): Bitmap? = try {
 
 private class Light(val picture: ImageBitmap?) { val shown = Animatable(0f) }
 
-/**
- * The light of the title on show, filling [modifier]'s place and fading from one title's to the next's. The one of [next], whose turn comes after it, is made
- * ahead. A title whose picture does not load leaves the page its own dark.
- */
-@Composable
-fun AmbientLightLayer(url: String?, next: String?, foot: Float, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+/** The light on a page, to be drawn wherever it is needed (see [rememberAmbientLight]). */
+class AmbientLight internal constructor() {
     // those underneath stay until the newest one covers them: taking a half-faded one's ground away would show as a flash
-    val showing = remember { mutableStateListOf<Light>() }
-    LaunchedEffect(url) {
-        val light = Light(url?.let { loadAmbientLight(context, it, foot) })
-        if (light.picture == null && showing.isEmpty()) return@LaunchedEffect
+    private val showing = mutableStateListOf<Light>()
+
+    internal suspend fun turnTo(picture: ImageBitmap?, millis: Int) {
+        if (picture == null && showing.isEmpty()) return
+        if (picture != null && showing.lastOrNull()?.picture === picture) return
+        val light = Light(picture)
         if (showing.size > 4) showing.removeAt(0)
         showing.add(light)
-        light.shown.animateTo(1f, tween(FADE_MS, easing = FastOutSlowInEasing))
+        light.shown.animateTo(1f, tween(millis, easing = FastOutSlowInEasing))
         while (showing.first() !== light) showing.removeAt(0)
     }
+
+    /** Draws it as large as [whole], from this place's own top left corner. */
+    fun DrawScope.draw(whole: Size, alpha: Float = 1f) {
+        val size = IntSize(whole.width.roundToInt(), whole.height.roundToInt())
+        for (light in showing) {
+            if (light.picture == null) drawRect(MangoBackground, size = whole, alpha = light.shown.value * alpha)
+            else drawImage(light.picture, dstSize = size, alpha = light.shown.value * alpha, filterQuality = FilterQuality.Low)
+        }
+    }
+}
+
+/**
+ * The light of the picture at [url], fading from one title's to the next's in [fadeMillis]. The one of [next], whose turn comes after it, is made ahead. A title
+ * whose picture does not load leaves the page its own dark.
+ */
+@Composable
+fun rememberAmbientLight(url: String?, next: String?, fall: LightFall, fadeMillis: Int = FADE_MS): AmbientLight {
+    val context = LocalContext.current
+    val light = remember { AmbientLight() }
+    LaunchedEffect(url) { light.turnTo(url?.let { loadAmbientLight(context, it, fall) }, fadeMillis) }
     LaunchedEffect(next) {
         if (next == null) return@LaunchedEffect
         delay(AHEAD_MS)
-        loadAmbientLight(context, next, foot)
+        loadAmbientLight(context, next, fall)
     }
-    Box(modifier.drawBehind {
-        val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
-        for (light in showing) {
-            if (light.picture == null) drawRect(MangoBackground, alpha = light.shown.value)
-            else drawImage(light.picture, dstSize = whole, alpha = light.shown.value, filterQuality = FilterQuality.Low)
-        }
-    })
+    return light
+}
+
+/** Home's light: the one of the title on show, filling [modifier]'s place and gone over the last [foot] of its height. */
+@Composable
+fun AmbientLightLayer(url: String?, next: String?, foot: Float, modifier: Modifier = Modifier) {
+    val light = rememberAmbientLight(url, next, remember(foot) { LightFall(foot) })
+    Box(modifier.drawBehind { with(light) { draw(size) } })
 }

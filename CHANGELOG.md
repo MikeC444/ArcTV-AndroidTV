@@ -6543,3 +6543,24 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues fixed:**
 - On a first start without a saved Home, the featured titles could be settled on before any row had arrived; the featured card then stayed away until the next start.
 - RIGHT on the featured title's last button jumped up to the top bar; it now stays.
+
+## Post-Milestone-203 -- TV: Movies, TV Shows and My List as a wall of posters, and a menu beside the poster
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Third group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: the poster wall, the light behind it, the sliding choices, the small menu of a poster). Modern layout only: with Original chosen the old pages and the old menu are what shows.
+
+**Changes:**
+- `WallPage.kt` (new), used by Movies, TV Shows (`TypeWall.kt`) and My List: heading, sort, one line of genres (My List: All / Watched), then posters six across without names. The poster with the remote grows by 5 percent and shows its name and facts; what the catalogue leaves out is looked up once the remote rests there. The row it is on stops right under the top bar. Up and down follow set paths (bar, sort, genres, posters), left and right end at the edges, and Back from a title finds the same poster.
+- The page's light comes from the whole poster the remote rests on, after 0.6 s without scrolling. `AmbientLight.kt` can now fall off differently per page (`LightFall`) and be drawn twice: the same light covers the posters that pass under the top bar.
+- `SlideTabs.kt` (new): choices with a white pill that slides to the chosen one. OK chooses; moving along only looks.
+- While another genre is fetched the heading and genres stay and still grey boxes take the posters' place (`TypeBrowseViewModel.fetching`). Empty and error pages keep the heading too and have one button.
+- `PosterMenu.kt` (new): what holding OK opens in Modern, everywhere a card has a menu. It opens beside the card (`CardPlace`), at its left without room at the right; the card stays lit. The entries and what they do are as before (`CardActions`).
+- The remote's Menu button opens a card's menu at once and closes it again, in both layouts.
+- The Anime page is unchanged, as in the web app.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `WallRemoteTest` and `WallPagesTest` (the pages and the menu, on made-up titles and on the real view models, with the keys of a remote), `MenuPositionTest`, and more in `AmbientLightTest`, `HomeRemoteTest` and `CardActionsMenuScreenshotTest`. Pictures are desktop renders. Not measured: how smooth the wall and its light are on a Fire TV Stick.
+
+**Issues discovered:** none open.
+
+**Issues fixed:** none that were in a released version.

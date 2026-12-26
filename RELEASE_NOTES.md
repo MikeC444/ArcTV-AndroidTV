@@ -17,6 +17,9 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - A brand-new Home: a big featured card glowing in the colours of its picture, with your streaming services right underneath.
 - Miss the classic look? Switch between Modern and Original any time in Settings, Layout.
 - Posters come alive: stop on one and it opens wide with its logo, rating and story.
+- Movies, TV Shows and My List are now a wall of big posters, and the whole page glows in the colours of the one you're on.
+- Every genre in one line, and sorting right beside the title. Slide, press OK, done!
+- Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.
 - Picked for you just got a lot smarter: it now finds titles truly like the ones you love, even beyond your Home rows.

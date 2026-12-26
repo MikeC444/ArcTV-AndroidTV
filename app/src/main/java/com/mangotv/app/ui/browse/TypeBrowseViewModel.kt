@@ -69,6 +69,11 @@ open class TypeBrowseViewModel(application: Application, private val type: Conte
     private val _selectedGenre = MutableStateFlow<String?>(null)
     val selectedGenre: StateFlow<String?> = _selectedGenre.asStateFlow()
 
+    private val _fetching = MutableStateFlow(false)
+
+    /** Titles are being fetched, another genre's included: [uiState] keeps the last genre's until they are there, which the modern page does not show. */
+    val fetching: StateFlow<Boolean> = _fetching.asStateFlow()
+
     private val allItems = mutableListOf<Content>()
     private val seenIds = mutableSetOf<String>()
     private var providersSnapshot: List<CatalogProvider> = emptyList()
@@ -126,6 +131,7 @@ open class TypeBrowseViewModel(application: Application, private val type: Conte
 
     private suspend fun load(providers: List<CatalogProvider>, showLoading: Boolean = true) {
         if (showLoading) _uiState.value = RowsBrowseUiState.Loading
+        _fetching.value = true
         val genre = _selectedGenre.value
         providersSnapshot = providers
         nextPage = 1
@@ -136,6 +142,7 @@ open class TypeBrowseViewModel(application: Application, private val type: Conte
 
         if (providers.isEmpty()) {
             _uiState.value = RowsBrowseUiState.Loaded(emptyList())
+            _fetching.value = false
             return
         }
 
@@ -173,6 +180,7 @@ open class TypeBrowseViewModel(application: Application, private val type: Conte
             anyProviderFailed -> RowsBrowseUiState.Error("Couldn't reach your installed addons. Check your connection and try again.")
             else -> RowsBrowseUiState.Loaded(emptyList())
         }
+        _fetching.value = false
     }
 
     // Called as the grid scrolls near the bottom (see RowsBrowseScreen.kt) --

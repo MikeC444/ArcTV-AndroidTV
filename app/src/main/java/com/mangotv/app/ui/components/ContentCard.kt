@@ -121,13 +121,15 @@ fun ContentCard(
     // plumbing at each of those call sites. See CardActionsMenu.kt's own
     // doc for why this lives on a CompositionLocal.
     val cardActionsMenu = LocalCardActionsMenu.current
+    val place = remember(cornerRadius) { CardPlace(cornerRadius) }
 
     Column(modifier = modifier.width(width)) {
         TvFocusSurface(
             onClick = onClick,
-            onLongClick = { cardActionsMenu.open(content) },
+            onLongClick = { cardActionsMenu.open(content, place) },
             onLongClickKeyReleased = { requester -> cardActionsMenu.armFocus(requester) },
             modifier = Modifier
+                .cardPlace(place)
                 .width(width)
                 .height(height)
                 // A focused poster lifts a little as well as growing (like the web app's posters); Continue Watching keeps its own look

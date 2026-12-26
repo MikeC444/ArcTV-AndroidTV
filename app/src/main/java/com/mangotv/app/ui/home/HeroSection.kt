@@ -83,15 +83,12 @@ import com.mangotv.app.data.model.Content
 import com.mangotv.app.ui.components.HeroIcons
 import com.mangotv.app.ui.components.HeroPlayButton
 import com.mangotv.app.ui.components.HeroRoundButton
+import com.mangotv.app.ui.components.sidewaysStaysInside
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 
 internal const val HERO_ROTATE_MILLIS = 9000L
 
@@ -374,12 +371,6 @@ fun HeroSection(
         }
     }
 }
-
-/** Left on the first of a row's buttons and right on its last one do nothing: the remote jumped to the top bar, the nearest thing on that side. */
-@OptIn(ExperimentalComposeUiApi::class)
-internal fun Modifier.sidewaysStaysInside(): Modifier = focusProperties {
-    exit = { direction -> if (direction == FocusDirection.Left || direction == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
-}.focusGroup()
 
 /** The Trailer button of the featured title: opens the trailer, or says why there is none to open. */
 internal fun openTrailer(context: android.content.Context, trailerId: String?, lookedUp: Boolean) {

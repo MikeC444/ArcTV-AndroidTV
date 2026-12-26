@@ -66,7 +66,7 @@ import com.mangotv.app.ui.home.heroSlideTransition
 import com.mangotv.app.ui.home.openTrailer
 import com.mangotv.app.ui.home.rememberHeroTrailers
 import com.mangotv.app.ui.home.sharpBackdrop
-import com.mangotv.app.ui.home.sidewaysStaysInside
+import com.mangotv.app.ui.components.sidewaysStaysInside
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.TextPrimary
