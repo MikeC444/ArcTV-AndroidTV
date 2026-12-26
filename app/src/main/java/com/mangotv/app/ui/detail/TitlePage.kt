@@ -390,9 +390,9 @@ internal fun TitlePage(
                     }
                 } else item(key = "picture") {
                     // as tall as leaves room for one line of "More like this"
-                    // The trailer in it stops once less than half of it can be seen, and under anything that is laid over the page
+                    // The trailer in it is put aside once less than half of it can be seen, and under anything that is laid over the page
                     val inSight by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.layoutInfo.visibleItemsInfo.firstOrNull()?.let { -it.offset < it.size / 2 } != false } }
-                    BigPicture(content, trailers.takeIf { inSight && !showPlusAsk && cardMenu.target == null }, inside.fillMaxWidth().height((this@TitleFrame.maxHeight - MangoDimens.NavBarHeight - HeadingHeight - tileHeight - 26.dp).coerceAtLeast(180.dp)))
+                    BigPicture(content, trailers, inSight && !showPlusAsk && cardMenu.target == null, inside.fillMaxWidth().height((this@TitleFrame.maxHeight - MangoDimens.NavBarHeight - HeadingHeight - tileHeight - 26.dp).coerceAtLeast(180.dp)))
                 }
                 if (similar?.isEmpty() != true) item(key = "more") { WallHeading("More like this", inside, above = 14.dp) }
                 if (similar == null) items(if (withEpisodes) 2 else 1, key = { "grey_$it" }) {
@@ -466,14 +466,14 @@ private const val TRAILER_MS = 1200L
 
 /** A film's picture with its logo in the corner. Its trailer plays in their place, as in Home's posters. */
 @Composable
-private fun BigPicture(content: Content, trailers: HomeTrailers?, modifier: Modifier) {
+private fun BigPicture(content: Content, trailers: HomeTrailers?, inSight: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier.clip(RoundedCornerShape(PictureCorner)).background(Color(0xFF15151A))) {
         var playing by remember { mutableStateOf(false) }
         if (trailers != null) {
             // so wide that the black bars of a 2.39:1 trailer fall outside
             val width = maxOf(maxWidth, maxHeight * 2.39f)
-            PanelTrailer(content, content.trailerIds, DpSize(width, width * 9f / 16f), trailers, wait = TRAILER_MS, goOn = true, onPlaying = { playing = it })
-        } else playing = false
+            PanelTrailer(content, content.trailerIds, DpSize(width, width * 9f / 16f), trailers, wait = TRAILER_MS, goOn = true, inSight = inSight, onPlaying = { playing = it })
+        }
         val shown = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "bigPicture")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) { StillPicture(content) }
     }

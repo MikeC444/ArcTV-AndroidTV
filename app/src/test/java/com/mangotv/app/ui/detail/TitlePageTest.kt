@@ -69,6 +69,7 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -535,16 +536,16 @@ class TitlePageTest {
     }
     private var web: WebView? = null // (it leaves the screen with the picture)
     private fun lastAsked() = shadowOf(web!!).lastEvaluatedJavascript
-    private fun player(says: String) {
+    private fun player(says: String, of: String = lastAsked()) {
         val bridge = shadowOf(web!!).getJavascriptInterface("ArcTrailer")
-        val token = Regex("arcPlay\\((\\d+)").find(lastAsked())!!.groupValues[1]
+        val token = Regex("arcPlay\\((\\d+)").find(of)!!.groupValues[1]
         bridge.javaClass.getMethod("post", String::class.java).apply { isAccessible = true }.invoke(bridge, "$token:$says")
         shadowOf(Looper.getMainLooper()).idle()
         settle()
     }
 
     @Test
-    fun `a film's trailer plays in its picture, stops when that is out of sight, and goes on`() {
+    fun `a film's trailer plays in its picture, is put aside when that is out of sight, and is back at once`() {
         trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, sound = true) { "aaaaaaaaaaa" }
         open(film.copy(trailerIds = listOf("bbbbbbbbbbb")), like = alike)
         assertNull("the page itself comes first", player())
@@ -562,11 +563,24 @@ class TitlePageTest {
         press(Key.DirectionRight)
         settle(1500)
         assertTrue("the first line under the picture leaves it in sight", lastAsked().startsWith("arcPlay"))
+        val played = lastAsked()
         press(Key.DirectionDown, 2)
+        assertEquals("arcAway()", lastAsked())
         settle(1500)
-        assertEquals("arcStop()", lastAsked())
+        assertSame("it is still there, wholly out of sight", web, player())
+        press(Key.DirectionUp)
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(400)
+        assertEquals("before the page has even come to rest", "arcBack()", lastAsked())
+        press(Key.DirectionDown, 2)
         press(Key.DirectionUp, 2)
-        settle(1500)
+        assertEquals("arcBack()", lastAsked())
+
+        // one that is over starts again
+        player(says = "ended", of = played)
+        assertEquals("arcStop()", lastAsked())
+        press(Key.DirectionDown, 2)
+        press(Key.DirectionUp, 2)
         assertTrue(lastAsked(), lastAsked().startsWith("arcPlay") && lastAsked().endsWith("true, true)"))
 
         // none of the addon's plays: the account's own is tried, and with none at all the picture simply stays

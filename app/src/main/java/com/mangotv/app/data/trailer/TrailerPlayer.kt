@@ -70,6 +70,15 @@ class TrailerPlayer(private val context: Context) {
         return true
     }
 
+    /** What plays in [holder] went out of sight for a while: it is silent and hardly works until [back], which then shows it at once. */
+    fun away(holder: ViewGroup) {
+        if (webView?.parent === holder) run("arcAway()", after = true)
+    }
+
+    fun back(holder: ViewGroup) {
+        if (webView?.parent === holder) run("arcBack()", after = true)
+    }
+
     /** Stops and silences what plays in [holder], and nothing when another place has the player by now. The player itself is kept for the next poster for a while. */
     fun stop(holder: ViewGroup) {
         if (webView?.parent.let { it != null && it !== holder }) return
@@ -97,8 +106,9 @@ class TrailerPlayer(private val context: Context) {
         }
     }
 
-    private fun run(script: String) {
-        if (pageReady) webView?.evaluateJavascript(script, null) else pending = script
+    /** Until the page is there only the last thing asked of it is kept, and what came [after] it. */
+    private fun run(script: String, after: Boolean = false) {
+        if (pageReady) webView?.evaluateJavascript(script, null) else pending = if (after) "${pending.orEmpty()};$script" else script
     }
 
     /** Why there is no trailer, for the log: on the screen one that does not play is just a picture that stays. */
