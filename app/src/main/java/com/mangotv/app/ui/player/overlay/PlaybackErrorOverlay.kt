@@ -43,6 +43,8 @@ fun PlaybackErrorOverlay(
     onChoosePlayer: (() -> Unit)?,
     choosePlayerFocusRequester: FocusRequester? = null,
     onBack: () -> Unit,
+    // Try Again's: where the remote starts when the caller puts it there.
+    tryAgainFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -71,6 +73,7 @@ fun PlaybackErrorOverlay(
                     text = "Try Again",
                     icon = Icons.Filled.Refresh,
                     onClick = onTryAgain,
+                    focusRequester = tryAgainFocusRequester,
                     style = MangoButtonStyle.GLASS,
                     borderColor = Color.White
                 )

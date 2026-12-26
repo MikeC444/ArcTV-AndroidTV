@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangotv.app.MangoTvApplication
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.Episode
 import com.mangotv.app.data.model.Stream
@@ -29,6 +30,7 @@ import com.mangotv.app.data.torrent.describeTorrentProgress
 import com.mangotv.app.data.torrent.describeTorrentStall
 import com.mangotv.app.data.torrent.platform.TorrentPlayback
 import com.mangotv.app.ui.components.FullScreenErrorState
+import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.TextPrimary
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -120,7 +122,9 @@ private fun TorrentStallNote(playback: TorrentPlayback, playerBuffering: Boolean
     if (!playerBuffering) return
     val state by playback.state.collectAsStateWithLifecycle()
     val note = (state as? TorrentStreamState.Playing)?.let { describeTorrentStall(it.stats) } ?: return
-    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomStart) {
+    // (over the bar in the modern layout, which is at the bottom of the screen)
+    val place = if (isOriginalLayout()) Modifier.padding(24.dp) else Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = BarTop + 8.dp)
+    Box(modifier = Modifier.fillMaxSize().then(place), contentAlignment = Alignment.BottomStart) {
         Text(
             text = note,
             color = TextPrimary,

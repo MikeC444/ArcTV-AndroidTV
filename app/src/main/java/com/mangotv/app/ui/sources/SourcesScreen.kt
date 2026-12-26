@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +56,7 @@ import com.mangotv.app.ui.components.FullScreenErrorState
 import com.mangotv.app.ui.components.HeroIconButton
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.MangoButtonStyle
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.ui.components.ShimmerBox
 import com.mangotv.app.ui.player.PlayerLoadingScreen
@@ -92,6 +92,8 @@ fun SourcesScreen(
             is SourcesUiState.Loading -> if (viewModel.autoFlow) {
                 // on its way to the player: the player's own loading screen, not the list of sources
                 AutoPickLoading(content = loadingContent, season = null, episode = null)
+            } else if (!isOriginalLayout()) {
+                SourcesPageSkeleton()
             } else {
                 SourcesLoadingSkeleton(onBack = onBack)
             }
@@ -152,7 +154,7 @@ fun SourcesScreen(
  * list) with shimmer placeholders standing in for data, rather than the
  * generic Home-shaped skeleton this screen used to borrow. Everything that
  * doesn't depend on network data — the back button, the "Select a Source"
- * header, and the safety footer — renders for real immediately, so the
+ * header, and the footer — renders for real immediately, so the
  * source selector reads as already there rather than as an unrelated
  * loading interstitial.
  */
@@ -220,7 +222,7 @@ private fun SourcesLoadingSkeleton(onBack: () -> Unit, modifier: Modifier = Modi
                 }
             }
             Spacer(Modifier.height(14.dp))
-            SafetyBar()
+            HelpBar()
         }
     }
 }
@@ -252,6 +254,10 @@ private fun SourcesContent(
                 onClearAddTorrentError()
             }
         )
+    }
+    if (!isOriginalLayout()) {
+        SourcesPage(state, onSelectSource, onAddTorrent = { addingTorrent = true }, onManageAddons = onManageAddons, onShowGuide = { showGuide = true }, onRetry = onRetry)
+        return
     }
     var selectedFilter by remember { mutableStateOf(SourceFilter.ALL) }
     // Biggest file first, as on the web; "Recommended" still marks the best source and always sits on top.
@@ -437,7 +443,7 @@ private fun SourcesContent(
 
                 Spacer(Modifier.height(14.dp))
 
-                SafetyBar()
+                HelpBar()
             }
         }
     }
@@ -560,7 +566,9 @@ private fun SourcesSearchingState(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SafetyBar() {
+private fun HelpBar() {
+    var showHelp by remember { mutableStateOf(false) }
+    if (showHelp) SourcesHelpDialog { showHelp = false }
     // A hairline divider rather than a filled card — reads as part of the
     // screen, not a separate popped-out alert box.
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -574,32 +582,13 @@ private fun SafetyBar() {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
         ) {
-            Icon(
-                imageVector = Icons.Filled.Security,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = Modifier.height(18.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Safe & secure",
-                    color = TextPrimary,
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Text(
-                    text = "All sources are scanned for your safety",
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Spacer(Modifier.width(14.dp))
             MangoButton(
                 text = "How it works",
                 icon = Icons.Filled.Info,
-                onClick = {},
+                onClick = { showHelp = true },
                 style = MangoButtonStyle.GLASS,
                 compact = true
             )

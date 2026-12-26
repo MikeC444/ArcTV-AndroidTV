@@ -10,6 +10,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+
+/** How far up the screen subtitles start while the bar is there: just over it ([BarTop] of a 540 dp high TV). */
+private const val LIFTED_SUBTITLES = 0.245f
 
 /**
  * Thin wrapper around Media3's PlayerView with its built-in controller
@@ -27,7 +31,9 @@ fun PlayerSurface(
     // A caller showing decorative video rather than something to watch
     // frame-accurately can pass ZOOM instead to fill the screen edge-to-edge
     // with no letterboxing.
-    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    // Subtitles move up while the modern bar is over the bottom of the picture, and back down when it goes.
+    liftSubtitles: Boolean = false
 ) {
     AndroidView(
         modifier = modifier.fillMaxSize(),
@@ -44,6 +50,7 @@ fun PlayerSurface(
                     CaptionStyleCompat(color.argb, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
                 )
             }
-        }
+        },
+        update = { it.subtitleView?.setBottomPaddingFraction(if (liftSubtitles) LIFTED_SUBTITLES else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION) }
     )
 }

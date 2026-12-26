@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -44,6 +45,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Tracks
 import com.mangotv.app.data.audio.LocalUiSoundPlayer
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.Episode
 import com.mangotv.app.data.model.PlayerPreferences
@@ -162,9 +164,12 @@ fun PlayerScreen(
                     VlcPlaybackContent(
                         content = state.content,
                         episode = state.episode,
+                        stream = stream,
                         url = streamUrl,
                         startPositionMs = currentVlcStart,
                         preferences = preferences,
+                        onAutoplayChange = viewModel::setAutoplayNextEpisode,
+                        onSkipIntroChange = viewModel::setSkipIntroEnabled,
                         onReportProgress = viewModel::reportProgress,
                         health = health,
                         onPlaceholderVideo = viewModel::onPlaceholderVideo,
@@ -219,7 +224,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlaybackContent(
+internal fun PlaybackContent(
     content: Content,
     episode: Episode?,
     stream: Stream,
@@ -253,6 +258,8 @@ private fun PlaybackContent(
     val audioOutput = remember { AudioOutputSettings(DevicePlayerPrefs.audioPassthrough(context), AudioChannelMode.AUTO) }
     // Always on to begin with; turned off for this playback only by the automatic retry in PlayerListenerBridge when a Dolby Vision file fails.
     val dolbyVisionSwitch = remember { DolbyVisionSwitch(true) }
+    // The modern layout has one floating bar and small panels over it, the same in both players; the original one keeps its own controls.
+    val modern = !isOriginalLayout()
     val exoPlayer = remember { buildExoPlayer(context, preferences, audioOutput, dolbyVisionSwitch, isLocalTorrentUrl(stream.url)) }
     val uiSoundPlayer = LocalUiSoundPlayer.current
 
@@ -480,6 +487,7 @@ private fun PlaybackContent(
     val qualityFocusRequester = remember { FocusRequester() }
     val choosePlayerFocusRequester = remember { FocusRequester() }
     val errorExternalFocusRequester = remember { FocusRequester() }
+    val tryAgainFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     val nextEpisodeFocusRequester = remember { FocusRequester() }
     val timelineFocusRequester = remember { FocusRequester() }
@@ -490,6 +498,13 @@ private fun PlaybackContent(
         // requestFocus() throws when that control isn't on screen any more (e.g. the Next episode button), so success means it worked.
         val restored = last != null && runCatching { last.requestFocus() }.isSuccess
         if (!restored) runCatching { playPauseFocusRequester.requestFocus() }
+    }
+
+    val barFocus = remember {
+        mapOf(
+            BarSpot.TIMELINE to timelineFocusRequester, BarSpot.BACK to rewindFocusRequester, BarSpot.PLAY to playPauseFocusRequester, BarSpot.FORWARD to forwardFocusRequester,
+            BarSpot.NEXT to backFocusRequester, BarSpot.EPISODES to nextEpisodeFocusRequester, BarSpot.SUBTITLES to subtitleFocusRequester, BarSpot.AUDIO to audioFocusRequester, BarSpot.SETTINGS to settingsFocusRequester
+        )
     }
 
     // Back from a popup: the controls were off screen while it was open, so once they are back the cursor goes to the control it came from.
@@ -550,6 +565,7 @@ private fun PlaybackContent(
         }
     }
 
+    val failed = phase is PlaybackPhase.Error
     // Moves focus in both directions: onto play/pause when controls appear
     // (or they'd stay stuck on the invisible root anchor and be visible but
     // unreachable), and back onto the root anchor when controls hide again
@@ -562,8 +578,19 @@ private fun PlaybackContent(
             focusLastControl()
         } else {
             focusZone = PlayerFocusZone.NONE
-            runCatching { rootFocusRequester.requestFocus() }
+            if (modern) lastControlFocus = null // the bar starts on Play again
+            if (!modern || !failed) runCatching { rootFocusRequester.requestFocus() }
         }
+    }
+
+    // Modern: the error page has the remote while it is there, and the picture (or the bar) after it.
+    if (modern) LaunchedEffect(failed) {
+        if (failed) {
+            overlayStack = emptyList()
+            controlsVisible = false
+            withFrameNanos { }
+            runCatching { tryAgainFocusRequester.requestFocus() }
+        } else if (!controlsVisible && activeOverlay == null) runCatching { rootFocusRequester.requestFocus() }
     }
 
     // Auto-hide after a few seconds of inactivity — re-armed by any bumped
@@ -578,6 +605,7 @@ private fun PlaybackContent(
         }
     }
 
+    val times = remember { BarTimes() }
     var seekIndicatorText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(seekIndicatorText) {
         if (seekIndicatorText != null) {
@@ -620,6 +648,7 @@ private fun PlaybackContent(
     fun seekByClick(deltaMs: Long) {
         exoPlayer.seekTo(clampedSeekTarget(exoPlayer.currentPosition + deltaMs))
         seekIndicatorText = seekPillText(deltaMs)
+        times.position = exoPlayer.currentPosition.coerceAtLeast(0)
         bumpInteraction()
     }
 
@@ -630,6 +659,14 @@ private fun PlaybackContent(
     // a normal flat 10s seek, since pendingSeekDeltaMs starts at ±10s.
     var seekAnchorMs by remember { mutableStateOf<Long?>(null) }
     var pendingSeekDeltaMs by remember { mutableStateOf(0L) }
+    if (modern) LaunchedEffect(controlsVisible, seekAnchorMs == null) {
+        while (controlsVisible) {
+            if (seekAnchorMs == null) times.position = exoPlayer.currentPosition.coerceAtLeast(0)
+            times.length = exoPlayer.duration.coerceAtLeast(0)
+            times.buffered = exoPlayer.bufferedPosition.coerceAtLeast(0)
+            delay(500)
+        }
+    }
 
     // Holding LEFT / RIGHT on the timeline scrubs at a steady pace, one 10-second step every [HOLD_SEEK_STEP_INTERVAL_MS], for as long as
     // the key is held (no top speed and no 2-minute limit, just the ends of the video); the jump is made when the key is released.
@@ -648,6 +685,7 @@ private fun PlaybackContent(
             pendingSeekDeltaMs = target - anchor
         }
         seekIndicatorText = seekPillText(pendingSeekDeltaMs)
+        times.position = clampedSeekTarget((seekAnchorMs ?: 0L) + pendingSeekDeltaMs)
         bumpInteraction()
     }
 
@@ -712,6 +750,9 @@ private fun PlaybackContent(
                 // (its own list navigation/selection) — don't fight it with
                 // the player's own global seek/reveal shortcuts.
                 if (activeOverlay != null) return@onPreviewKeyEvent false
+                // Modern: with the bar hidden LEFT / RIGHT move through the video straight away (as VLC's engine does); the error page keeps its own keys.
+                if (modern && phase is PlaybackPhase.Error) return@onPreviewKeyEvent false
+                val movesAtOnce = modern && !controlsVisible && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)
                 // Any D-pad direction, or a confirm press, wakes the controls
                 // when they're hidden -- previously only DPAD_CENTER/Enter
                 // did, so pressing e.g. UP or LEFT while watching silently
@@ -731,7 +772,7 @@ private fun PlaybackContent(
                 // hid (which was the actual cause of a confirm press
                 // instantly toggling play/pause instead of just revealing
                 // controls the first time).
-                if (!controlsVisible &&
+                if (!controlsVisible && !movesAtOnce &&
                     event.type == KeyEventType.KeyDown &&
                     (event.key == Key.DirectionUp || event.key == Key.DirectionDown ||
                         event.key == Key.DirectionLeft || event.key == Key.DirectionRight ||
@@ -755,7 +796,8 @@ private fun PlaybackContent(
                 // it's merely highlighted. Rewind10/Forward10 remain
                 // reachable as explicit buttons (a click, not a D-pad
                 // direction) regardless of scrub state.
-                val seekEligible = focusZone == PlayerFocusZone.TIMELINE && timelineScrubbing
+                // (In the modern bar the timeline has a line of its own, so LEFT / RIGHT seek as soon as the remote is on it.)
+                val seekEligible = movesAtOnce || focusZone == PlayerFocusZone.TIMELINE && (modern || timelineScrubbing)
                 when (event.key) {
                     Key.DirectionLeft, Key.DirectionRight -> {
                         if (!seekEligible) return@onPreviewKeyEvent false
@@ -787,6 +829,7 @@ private fun PlaybackContent(
                             // deliberately left unconsumed (false) so the
                             // actually-focused button's own click handling
                             // gets the event instead of this intercepting it.
+                            modern -> false // the bar's own (OK on its timeline is Play / Pause)
                             focusZone == PlayerFocusZone.TIMELINE -> {
                                 timelineScrubbing = !timelineScrubbing
                                 bumpInteraction()
@@ -799,7 +842,7 @@ private fun PlaybackContent(
                 }
             }
     ) {
-        PlayerSurface(exoPlayer = exoPlayer, modifier = Modifier.fillMaxSize())
+        PlayerSurface(exoPlayer = exoPlayer, modifier = Modifier.fillMaxSize(), liftSubtitles = modern && controlsVisible)
 
         if (!started && phase !is PlaybackPhase.Error) {
             PlayerLoadingScreen(content = content, episode = episode, busy = true)
@@ -819,27 +862,62 @@ private fun PlaybackContent(
                 onChangeSource = onChangeSource,
                 onChoosePlayer = if (canChoosePlayer) ({ askPlayerChoice(fromError = true) }) else null,
                 choosePlayerFocusRequester = errorExternalFocusRequester,
+                tryAgainFocusRequester = tryAgainFocusRequester,
                 onBack = onBack
             )
         }
 
-        seekIndicatorText?.let { text ->
+        // (the modern bar shows both itself while it is up)
+        if (!(modern && controlsVisible)) seekIndicatorText?.let { text ->
             SeekIndicatorPill(text = text, modifier = Modifier.align(Alignment.Center))
         }
 
-        if (playPauseFlashVisible) {
+        if (playPauseFlashVisible && !(modern && controlsVisible)) {
             PlayPauseIndicator(isPlaying = playPauseFlashIsPlaying, modifier = Modifier.align(Alignment.Center))
         }
 
         // Off screen while a popup (Subtitles, Episodes, Settings...) is open: they are focusable, so scrolling past the popup's edge used to
         // land the cursor on a control behind it.
         AnimatedVisibility(
-            visible = controlsVisible && activeOverlay == null,
+            visible = controlsVisible && (activeOverlay == null || modern) && !(modern && phase is PlaybackPhase.Error),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            if (modern) {
+                PlayerBar(
+                    content = content,
+                    episode = episode,
+                    playing = phase is PlaybackPhase.Playing || (phase is PlaybackPhase.Buffering && exoPlayer.playWhenReady),
+                    times = times,
+                    showRemaining = showRemaining,
+                    extras = listOfNotNull(
+                        BarSpot.NEXT.takeIf { next != null }, BarSpot.EPISODES.takeIf { episode != null && content.seasons.any { it.episodes.isNotEmpty() } },
+                        BarSpot.SUBTITLES.takeIf { showSubtitles }, BarSpot.AUDIO.takeIf { showAudio }, BarSpot.SETTINGS
+                    ),
+                    opened = overlayStack.firstOrNull()?.barSpot,
+                    menuOpen = activeOverlay != null,
+                    focus = barFocus,
+                    onPress = { spot ->
+                        when (spot) {
+                            BarSpot.PLAY, BarSpot.TIMELINE -> togglePlayPause()
+                            BarSpot.BACK -> seekByClick(-SEEK_STEP_MS)
+                            BarSpot.FORWARD -> seekByClick(SEEK_STEP_MS)
+                            BarSpot.NEXT -> next?.let { goToNextEpisode(it) }
+                            BarSpot.EPISODES -> pushOverlay(PlayerOverlay.EPISODES)
+                            BarSpot.SUBTITLES -> pushOverlay(PlayerOverlay.SUBTITLES)
+                            BarSpot.AUDIO -> pushOverlay(PlayerOverlay.AUDIO)
+                            BarSpot.SETTINGS -> pushOverlay(PlayerOverlay.SETTINGS)
+                        }
+                    },
+                    onSeek = ::seekByClick,
+                    onFocused = { spot ->
+                        onFocusZoneChanged(if (spot == BarSpot.TIMELINE) PlayerFocusZone.TIMELINE else PlayerFocusZone.TRANSPORT)
+                        lastControlFocus = barFocus[spot]
+                    },
+                    above = nextOfferFocusRequester
+                )
+            } else Box(modifier = Modifier.fillMaxSize()) {
                 PlayerControlsScrim(modifier = Modifier.fillMaxSize())
 
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -905,15 +983,62 @@ private fun PlaybackContent(
                 next = next,
                 onGo = { goToNextEpisode(next) },
                 focusRequester = nextOfferFocusRequester,
-                modifier = Modifier.align(Alignment.BottomEnd).onFocusChanged { offerFocused = it.hasFocus }
+                modifier = Modifier.align(Alignment.BottomEnd).then(if (modern) AboveBar else Modifier).onFocusChanged { offerFocused = it.hasFocus }
             )
         }
 
         upNext?.let { target ->
-            UpNextCard(next = target, onGo = { goToNextEpisode(target) }, onCancel = { upNext = null })
+            UpNextCard(next = target, onGo = { goToNextEpisode(target) }, onCancel = { upNext = null }, modifier = if (modern) CardAboveBar else Modifier)
         }
 
-        when (activeOverlay) {
+        fun changePassthrough(enabled: Boolean) {
+            audioPassthrough = enabled
+            DevicePlayerPrefs.setAudioPassthrough(context, enabled)
+            audioOutput.passthrough = enabled
+            // The audio output is chosen when playback is prepared, so prepare again from the same spot (a brief rebuffer).
+            exoPlayer.currentMediaItem?.let { item ->
+                val position = exoPlayer.currentPosition
+                val play = exoPlayer.playWhenReady
+                exoPlayer.setMediaItem(item, position)
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = play
+            }
+        }
+        // (the question on the error page is not one of the bar's menus)
+        if (modern && activeOverlay != null && !(activeOverlay == PlayerOverlay.PLAYER_CHOICE && choiceFromError)) {
+            PlayerPanel(
+                activeOverlay,
+                PlayerMenus(
+                    quality = if (showQuality) qualityOptions.map { MenuChoice(it.label, it.isSelected) { exoPlayer.selectQuality(it); popOverlay() } } else emptyList(),
+                    subtitles = if (showSubtitles) subtitleTracks.map { MenuChoice(it.label, it.isSelected) { exoPlayer.selectSubtitleTrack(it); popOverlay() } } else emptyList(),
+                    audio = audioTracks.map { MenuChoice(it.label, it.isSelected) { exoPlayer.selectAudioTrack(it); popOverlay() } },
+                    speed = playbackSpeed,
+                    onSpeed = { changePlaybackSpeed(it); popOverlay() },
+                    autoplayNext = if (episode != null) preferences.autoplayNextEpisode else null,
+                    onAutoplayNext = onAutoplayChange,
+                    skipIntro = preferences.skipIntroEnabled,
+                    onSkipIntro = onSkipIntroChange,
+                    passthrough = audioPassthrough,
+                    onPassthrough = ::changePassthrough,
+                    showRemaining = showRemaining,
+                    onShowRemaining = {
+                        showRemaining = it
+                        DevicePlayerPrefs.setShowRemaining(context, it)
+                    },
+                    info = remember(stream, audioTracks, subtitleTracks) { sourceInfo(stream, "Built-in", audioTracks.size, subtitleTracks.count { it.trackGroup != null }) },
+                    players = if (canChoosePlayer) playerChoices(PlayerChoiceOption.BUILT_IN, vlcAvailable, remember(stream.url) { stream.url?.let { hasExternalPlayer(context, it) } == true }, ::playWith) else emptyList(),
+                    onChangeSource = onChangeSource,
+                    seasons = content.seasons,
+                    season = episode?.seasonNumber,
+                    episode = episode?.episodeNumber,
+                    onEpisode = { pickedSeason, pickedEpisode ->
+                        popOverlay()
+                        onNextEpisode(pickedSeason, pickedEpisode)
+                    },
+                    onOpen = { if (it == PlayerOverlay.PLAYER_CHOICE) askPlayerChoice(fromError = false) else pushOverlay(it) }
+                )
+            )
+        } else when (activeOverlay) {
             PlayerOverlay.SUBTITLES -> SubtitlesMenu(
                 options = subtitleTracks,
                 onSelect = { option -> exoPlayer.selectSubtitleTrack(option); popOverlay() }
@@ -952,19 +1077,7 @@ private fun PlaybackContent(
                 skipIntroEnabled = preferences.skipIntroEnabled,
                 onSkipIntroChange = onSkipIntroChange,
                 audioPassthrough = audioPassthrough,
-                onAudioPassthroughChange = { enabled ->
-                    audioPassthrough = enabled
-                    DevicePlayerPrefs.setAudioPassthrough(context, enabled)
-                    audioOutput.passthrough = enabled
-                    // The audio output is chosen when playback is prepared, so prepare again from the same spot (a brief rebuffer).
-                    exoPlayer.currentMediaItem?.let { item ->
-                        val position = exoPlayer.currentPosition
-                        val play = exoPlayer.playWhenReady
-                        exoPlayer.setMediaItem(item, position)
-                        exoPlayer.prepare()
-                        exoPlayer.playWhenReady = play
-                    }
-                },
+                onAudioPassthroughChange = ::changePassthrough,
                 onOpenSourceInfo = { pushOverlay(PlayerOverlay.SOURCE_INFO) },
                 onChangeSource = onChangeSource
             )

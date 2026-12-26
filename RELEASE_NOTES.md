@@ -26,6 +26,9 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Press right and you're on your next episode. Tick off one, or a whole season, in a single press!
 - A brand-new Search: names on the left, big pictures on the right, and something popular to watch before you even type.
 - Search speaks streaming! Try "netflix", or "stranger things netflix" to see right away if it's on there.
+- How do you want to watch? Pick 4K, 1080p or 720p from big tiles, press OK, and the best one plays!
+- A sleek new player: one floating bar, a bright picture behind it, and every setting in a small panel above it.
+- Jump through your movie with left and right straight from the timeline. Subtitles even move out of the way!
 - Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.

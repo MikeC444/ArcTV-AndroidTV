@@ -33,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -54,14 +56,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.mangotv.app.data.addon.AddonSubtitle
 import com.mangotv.app.data.addon.languageKey
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.Episode
+import com.mangotv.app.data.model.Stream
 import com.mangotv.app.data.model.PlayerPreferences
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.MangoButtonStyle
@@ -95,6 +100,9 @@ private enum class VlcMenu { AUDIO, SUBTITLES, EPISODES }
 
 private data class VlcTrack(val id: Int, val name: String)
 
+/** How far subtitles go up while the modern bar is there: from where they are at rest to just over it. */
+private val SubtitleLift = 96.dp
+
 /** Menu ids from here up are the addons' subtitle files (VLC's own track ids are small), so one list can hold both. */
 private const val ONLINE_SUBTITLE_BASE = 100_000
 
@@ -112,9 +120,13 @@ private const val ONLINE_SUBTITLE_BASE = 100_000
 fun VlcPlaybackContent(
     content: Content,
     episode: Episode?,
+    // The source that plays, for "Source info"; [url] is where it is played from.
+    stream: Stream,
     url: String,
     startPositionMs: Long,
     preferences: PlayerPreferences,
+    onAutoplayChange: (Boolean) -> Unit,
+    onSkipIntroChange: (Boolean) -> Unit,
     onReportProgress: (positionMs: Long, durationMs: Long, completed: Boolean) -> Unit,
     // Reports once, when the viewing ends, how it went (played, left early, error).
     health: PlaybackHealthTracker,
@@ -162,6 +174,12 @@ fun VlcPlaybackContent(
     var interactionTick by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf<VlcMenu?>(null) }
     var showChoice by remember { mutableStateOf(false) }
+    // The modern layout has one floating bar and small panels over it, the same in both players: the menus that are open there, the last on top.
+    val modern = !isOriginalLayout()
+    var panels by remember { mutableStateOf<List<PlayerOverlay>>(emptyList()) }
+    var showRemaining by remember { mutableStateOf(DevicePlayerPrefs.showRemaining(context)) }
+    val times = remember { BarTimes() }
+    fun menuOpen() = menu != null || showChoice || panels.isNotEmpty()
     // True once the first picture plays: until then the loading screen (backdrop and logo) covers the video.
     var started by remember { mutableStateOf(false) }
     // True for the rest of a confirm press that only revealed the controls, so its repeat / release can't click the button it landed on.
@@ -186,12 +204,14 @@ fun VlcPlaybackContent(
     var onlineAutoPicked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    var speedIndex by remember { mutableIntStateOf(1) }
+    var speed by remember { mutableFloatStateOf(1f) }
     var seekText by remember { mutableStateOf<String?>(null) }
     var scrubTarget by remember { mutableStateOf<Long?>(null) }
     var scrubOrigin by remember { mutableStateOf<Long?>(null) }
     val rootFocus = remember { FocusRequester() }
     val focus = remember { VlcControlFocus() }
+    val barFocus = remember { BarSpot.entries.associateWith { if (it == BarSpot.PLAY) focus.play else FocusRequester() } }
+    var videoLayout by remember { mutableStateOf<View?>(null) }
 
     fun bump() { interactionTick++ }
     fun refreshTracks() {
@@ -237,8 +257,8 @@ fun VlcPlaybackContent(
         bump()
     }
     fun cycleSpeed() {
-        speedIndex = (speedIndex + 1) % SPEEDS.size
-        mediaPlayer.setRate(SPEEDS[speedIndex])
+        speed = SPEEDS[(SPEEDS.indexOfFirst { it == speed } + 1) % SPEEDS.size]
+        mediaPlayer.setRate(speed)
         bump()
     }
 
@@ -380,8 +400,8 @@ fun VlcPlaybackContent(
     // episode. The short wait stops an OK pressed for something else from skipping the episode. LEFT / RIGHT still seek, UP brings up the controls.
     // The button stays up from the last minute until the episode ends (also while the controls are showing, a little higher then), and goes
     // only for the Up next card, a menu or an error.
-    fun offerShown() = offerNext && next != null && upNext == null && menu == null && !showChoice && failure == null
-    LaunchedEffect(offerNext, controlsVisible, upNext, menu, showChoice, failure) {
+    fun offerShown() = offerNext && next != null && upNext == null && !menuOpen() && failure == null
+    LaunchedEffect(offerNext, controlsVisible, upNext, menuOpen(), failure) {
         if (offerShown() && !controlsVisible) {
             delay(OFFER_FOCUS_DELAY_MS)
             if (offerShown() && !controlsVisible) runCatching { nextOfferFocus.requestFocus() }
@@ -418,18 +438,18 @@ fun VlcPlaybackContent(
     }
 
     // Controls hide a few seconds after the last key, unless a menu is open.
-    LaunchedEffect(controlsVisible, interactionTick, menu, showChoice) {
-        if (controlsVisible && menu == null && !showChoice) {
+    LaunchedEffect(controlsVisible, interactionTick, menuOpen()) {
+        if (controlsVisible && !menuOpen()) {
             delay(CONTROLS_HIDE_MS)
             controlsVisible = false
         }
     }
-    LaunchedEffect(controlsVisible, menu, showChoice) {
+    LaunchedEffect(controlsVisible, menuOpen()) {
         if (!controlsVisible) {
             // The controls went away (inactivity or BACK): the next time they appear the cursor starts on Play / Pause again.
             lastFocus = null
-            if (menu == null && !showChoice) runCatching { rootFocus.requestFocus() }
-        } else if (menu == null && !showChoice) {
+            if (!menuOpen()) runCatching { rootFocus.requestFocus() }
+        } else if (!menuOpen()) {
             // Back from a menu: onto the control that opened it, not Play / Pause.
             val last = lastFocus
             val restored = last != null && runCatching { last.requestFocus() }.isSuccess
@@ -451,7 +471,7 @@ fun VlcPlaybackContent(
                 }
                 // BACK with the controls showing hides them at once, on the key press itself (not left to the system's back handling, which
                 // took a second press); with them hidden BACK goes on to leave the player. Menus, the card and Up next close themselves.
-                if (event.key == Key.Back && event.type == KeyEventType.KeyDown && controlsVisible && menu == null && !showChoice && upNext == null && !offerFocused) {
+                if (event.key == Key.Back && event.type == KeyEventType.KeyDown && controlsVisible && !menuOpen() && upNext == null && !offerFocused) {
                     controlsVisible = false
                     return@onPreviewKeyEvent true
                 }
@@ -472,7 +492,7 @@ fun VlcPlaybackContent(
                 }
                 // While the Up next card has focus, it owns the keys.
                 if (offerFocused || upNext != null) return@onPreviewKeyEvent false
-                if (event.type != KeyEventType.KeyDown || menu != null || showChoice || failure != null) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || menuOpen() || failure != null) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { togglePlay(); true }
                     else -> if (!controlsVisible) {
@@ -502,6 +522,7 @@ fun VlcPlaybackContent(
                     layout.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     mediaPlayer.attachViews(layout, null, true, false)
                     mediaPlayer.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT)
+                    videoLayout = layout
                     viewReady = true
                 }
             },
@@ -529,7 +550,8 @@ fun VlcPlaybackContent(
             }
         }
 
-        seekText?.let { text ->
+        // (the modern bar shows it itself while it is up)
+        if (!(modern && controlsVisible)) seekText?.let { text ->
             Text(
                 text = text,
                 color = Color.White,
@@ -541,18 +563,125 @@ fun VlcPlaybackContent(
             )
         }
 
+        fun openPlayer(option: PlayerChoiceOption) {
+            when (option) {
+                PlayerChoiceOption.BUILT_IN -> {
+                    onRememberPlayer(PreferredPlayer.BUILT_IN)
+                    showChoice = false
+                    onPlayWithBuiltIn(mediaPlayer.time.coerceAtLeast(0))
+                }
+                PlayerChoiceOption.VLC -> {
+                    onRememberPlayer(PreferredPlayer.VLC)
+                    showChoice = false
+                    panels = emptyList()
+                }
+                PlayerChoiceOption.EXTERNAL -> {
+                    mediaPlayer.pause()
+                    if (onOpenExternal()) {
+                        showChoice = false
+                        panels = emptyList()
+                    }
+                }
+            }
+        }
+        // Off and the file's own subtitles first, then the addons' files (their language and addon; a file already loaded counts as its VLC track).
+        fun subtitleList(): List<VlcTrack> = subtitleTracks.filter { it.id !in onlineTrackIds.values } +
+            onlineSubtitles.mapIndexed { index, s -> VlcTrack(ONLINE_SUBTITLE_BASE + index, "${s.languageName} · ${s.addonName}") }
+        fun shownSubtitle(): Int = onlineTrackIds.entries.firstOrNull { it.value == selectedSubtitle }
+            ?.let { entry -> onlineSubtitles.indexOfFirst { it.url == entry.key }.takeIf { it >= 0 }?.let { ONLINE_SUBTITLE_BASE + it } }
+            ?: selectedSubtitle
+        fun chooseSubtitle(id: Int) {
+            if (id >= ONLINE_SUBTITLE_BASE) onlineSubtitles.getOrNull(id - ONLINE_SUBTITLE_BASE)?.let { showOnlineSubtitle(it) }
+            else { mediaPlayer.setSpuTrack(id); refreshTracks() }
+        }
+        val withSubtitles = subtitleTracks.size > 1 || onlineSubtitles.isNotEmpty()
+
+        if (modern && controlsVisible && failure == null) {
+            fun close() { panels = panels.dropLast(1) }
+            SideEffect {
+                times.position = positionMs
+                times.length = lengthMs
+            }
+            PlayerBar(
+                content = content,
+                episode = episode,
+                playing = playing,
+                times = times,
+                showRemaining = showRemaining,
+                extras = listOfNotNull(
+                    BarSpot.NEXT.takeIf { next != null }, BarSpot.EPISODES.takeIf { episode != null && content.seasons.any { it.episodes.isNotEmpty() } },
+                    BarSpot.SUBTITLES.takeIf { withSubtitles }, BarSpot.AUDIO.takeIf { audioTracks.size > 1 }, BarSpot.SETTINGS
+                ),
+                opened = panels.firstOrNull()?.barSpot,
+                menuOpen = menuOpen(),
+                focus = barFocus,
+                onPress = { spot ->
+                    when (spot) {
+                        BarSpot.PLAY, BarSpot.TIMELINE -> togglePlay()
+                        BarSpot.BACK -> seekBy(-SEEK_STEP_MS)
+                        BarSpot.FORWARD -> seekBy(SEEK_STEP_MS)
+                        BarSpot.NEXT -> next?.let { onNextEpisode(it.season, it.episode) }
+                        BarSpot.EPISODES -> panels = listOf(PlayerOverlay.EPISODES)
+                        BarSpot.SUBTITLES -> panels = listOf(PlayerOverlay.SUBTITLES)
+                        BarSpot.AUDIO -> panels = listOf(PlayerOverlay.AUDIO)
+                        BarSpot.SETTINGS -> panels = listOf(PlayerOverlay.SETTINGS)
+                    }
+                },
+                onSeek = ::seekBy,
+                onFocused = { lastFocus = barFocus[it] },
+                above = nextOfferFocus
+            )
+            panels.lastOrNull()?.let { view ->
+                PlayerPanel(
+                    view,
+                    PlayerMenus(
+                        subtitles = if (!withSubtitles) emptyList() else {
+                            val list = subtitleList()
+                            val shown = shownSubtitle()
+                            (if (list.any { it.id < 0 }) list else listOf(VlcTrack(-1, "Off")) + list).map { MenuChoice(if (it.id < 0) "Off" else it.name, if (it.id < 0) shown < 0 else it.id == shown) { chooseSubtitle(it.id); close() } }
+                        },
+                        audio = audioTracks.map { MenuChoice(it.name, it.id == selectedAudio) { mediaPlayer.setAudioTrack(it.id); refreshTracks(); close() } },
+                        speed = speed,
+                        onSpeed = { speed = it; mediaPlayer.setRate(it); close() },
+                        autoplayNext = if (episode != null) preferences.autoplayNextEpisode else null,
+                        onAutoplayNext = onAutoplayChange,
+                        skipIntro = preferences.skipIntroEnabled,
+                        onSkipIntro = onSkipIntroChange,
+                        showRemaining = showRemaining,
+                        onShowRemaining = { showRemaining = it; DevicePlayerPrefs.setShowRemaining(context, it) },
+                        info = sourceInfo(stream, "VLC", audioTracks.size, subtitleTracks.count { it.id >= 0 && it.id !in onlineTrackIds.values } + onlineSubtitles.size),
+                        players = playerChoices(PlayerChoiceOption.VLC, vlc = true, other = remember(url) { hasExternalPlayer(context, url) }, play = ::openPlayer),
+                        onChangeSource = onChangeSource,
+                        seasons = content.seasons,
+                        season = episode?.seasonNumber,
+                        episode = episode?.episodeNumber,
+                        onEpisode = { pickedSeason, pickedEpisode ->
+                            panels = emptyList()
+                            onNextEpisode(pickedSeason, pickedEpisode)
+                        },
+                        onOpen = { panels = panels + it }
+                    )
+                )
+            }
+        }
+        // VLC draws subtitles on a layer of its own: it moves up while the bar is over the bottom of the picture.
+        val lift = with(LocalDensity.current) { SubtitleLift.toPx() }
+        if (modern) LaunchedEffect(controlsVisible && failure == null, viewReady) {
+            videoLayout?.findViewById<View>(org.videolan.R.id.surface_subtitles)?.translationY = if (controlsVisible && failure == null) -lift else 0f
+        }
+
         // Off screen while a popup (Audio, Subtitles, Episodes, the Choose player card) is open: they are focusable, so scrolling past the
         // popup's edge used to land the cursor on a control behind it.
-        if (controlsVisible && failure == null && menu == null && !showChoice) {
+        if (!modern && controlsVisible && failure == null && !menuOpen()) {
             val controls = VlcControlsModel(
                 content = content,
                 episode = episode,
                 playing = playing,
                 positionMs = positionMs,
                 lengthMs = lengthMs,
-                speedLabel = SPEEDS[speedIndex].toString().removeSuffix(".0") + "x",
+                speedLabel = speed.toString().removeSuffix(".0") + "x",
                 showAudio = audioTracks.size > 1,
-                showSubtitles = subtitleTracks.size > 1 || onlineSubtitles.isNotEmpty(),
+                showSubtitles = withSubtitles,
                 hasNextEpisode = next != null,
                 hasEpisodes = episode != null && content.seasons.any { it.episodes.isNotEmpty() },
                 onPlayPause = ::togglePlay,
@@ -572,7 +701,7 @@ fun VlcPlaybackContent(
 
         if (next != null && offerShown()) {
             // Higher while the controls are showing, so it sits clear of the timeline and the pills.
-            Box(modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (controlsVisible) 70.dp else 0.dp)) {
+            Box(modifier = Modifier.align(Alignment.BottomEnd).then(if (modern) AboveBar else Modifier.padding(bottom = if (controlsVisible) 70.dp else 0.dp))) {
                 NextEpisodeOffer(
                     next = next,
                     onGo = { onNextEpisode(next.season, next.episode) },
@@ -582,30 +711,14 @@ fun VlcPlaybackContent(
             }
         }
         upNext?.let { target ->
-            UpNextCard(next = target, onGo = { onNextEpisode(target.season, target.episode) }, onCancel = { upNext = null })
+            UpNextCard(next = target, onGo = { onNextEpisode(target.season, target.episode) }, onCancel = { upNext = null }, modifier = if (modern) CardAboveBar else Modifier)
         }
 
         if (showChoice) {
             PlayerChoiceCard(
                 externalAvailable = hasExternalPlayer(context, url),
                 initial = PlayerChoiceOption.VLC,
-                onPlay = { option ->
-                    when (option) {
-                        PlayerChoiceOption.BUILT_IN -> {
-                            onRememberPlayer(PreferredPlayer.BUILT_IN)
-                            showChoice = false
-                            onPlayWithBuiltIn(mediaPlayer.time.coerceAtLeast(0))
-                        }
-                        PlayerChoiceOption.VLC -> {
-                            onRememberPlayer(PreferredPlayer.VLC)
-                            showChoice = false
-                        }
-                        PlayerChoiceOption.EXTERNAL -> {
-                            mediaPlayer.pause()
-                            if (onOpenExternal()) showChoice = false
-                        }
-                    }
-                },
+                onPlay = ::openPlayer,
                 onCancel = { showChoice = false }
             )
         }
@@ -626,15 +739,8 @@ fun VlcPlaybackContent(
                 }
             )
             VlcMenu.SUBTITLES -> {
-                // Off and the file's own tracks first, then the addons' files (their language and addon; a file already loaded counts as its VLC track).
-                val embedded = subtitleTracks.filter { it.id !in onlineTrackIds.values }
-                val online = onlineSubtitles.mapIndexed { index, s -> VlcTrack(ONLINE_SUBTITLE_BASE + index, "${s.languageName} · ${s.addonName}") }
-                val shownSelected = onlineTrackIds.entries.firstOrNull { it.value == selectedSubtitle }
-                    ?.let { entry -> onlineSubtitles.indexOfFirst { it.url == entry.key }.takeIf { it >= 0 }?.let { ONLINE_SUBTITLE_BASE + it } }
-                    ?: selectedSubtitle
-                VlcTrackMenu("Subtitles", embedded + online, shownSelected) { track ->
-                    if (track.id >= ONLINE_SUBTITLE_BASE) onlineSubtitles.getOrNull(track.id - ONLINE_SUBTITLE_BASE)?.let { showOnlineSubtitle(it) }
-                    else { mediaPlayer.setSpuTrack(track.id); refreshTracks() }
+                VlcTrackMenu("Subtitles", subtitleList(), shownSubtitle()) { track ->
+                    chooseSubtitle(track.id)
                     menu = null
                 }
             }
@@ -646,6 +752,7 @@ fun VlcPlaybackContent(
         when {
             upNext != null -> upNext = null
             showChoice -> showChoice = false
+            panels.isNotEmpty() -> panels = panels.dropLast(1)
             menu != null -> menu = null
             controlsVisible -> controlsVisible = false
             else -> onBack()

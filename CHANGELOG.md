@@ -6626,3 +6626,24 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** in the original layout, coming back to Search from a title shows the results with an empty field. It was so before and is left as it is.
 
 **Issues fixed:** none that were in a released version.
+
+## Post-Milestone-207 -- TV: sources as quality tiles, and one floating bar in both players
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Seventh group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: the modern sources page, the player's floating bar, and the removed "scanned for your safety" line). The new page and bar are for the Modern layout; with Original chosen both look as in 0.7.1.
+
+**Changes:**
+- `SourcesPage.kt` (new): a tile per picture quality and every version in the chosen one under it. Being on a tile chooses it and OK plays its best version, so there is no second button in a tile as on the web. The remote starts on the recommended source's tile and goes along when a better one arrives, until a key is pressed. The Audio drop-down, adding a torrent, and what each addon answered are kept. There is no "Plays here only": this app does not know that about a source.
+- Both layouts: "All sources are scanned for your safety" is gone, and "How it works", which did nothing, opens a short explanation.
+- `PlayerBar.kt` and `PlayerPanel.kt` (new) are the controls of both the built-in player and VLC's. Settings has the web app's lines plus audio passthrough (built-in only), the time shown, and Choose player. The bar's left end names the button the remote is on. The timeline has a line of its own, so left and right seek without pressing OK first, and OK on it is Play / Pause.
+- With the bar hidden, left and right now seek 10 seconds in the built-in player too, as they already did in VLC's (Modern only).
+- Subtitles move above the bar while it shows: with a larger bottom margin in the built-in player, and by moving VLC's subtitle layer.
+- `VlcPlaybackContent` is given the source and the two settings it can now change; its choosing of subtitles and players is shared by the old and the new controls.
+- When a source fails, the remote is put on Try Again (Modern only).
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `SourcesPageTest` and `PlayerBarTest`, with the keys of a remote; the second runs the built-in player's own screen without a video. VLC's screen could not be run here, as its engine only exists for Android devices: its use of the bar is compiled and read through, not tested. Not tested on a real Fire TV: any real playback, moving subtitles, and speed.
+
+**Issues discovered:** subtitles that are pictures, or that say themselves where they go, do not move in the built-in player.
+
+**Issues fixed:** the "How it works" button that did nothing.
