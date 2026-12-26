@@ -66,6 +66,8 @@ class HomeRowsViewModel(application: Application) : AndroidViewModel(application
 
     fun setTrailerSound(on: Boolean) { viewModelScope.launch { trailerRepository.setSound(on) } }
 
+    fun changeTrailerVolume(by: Int) { viewModelScope.launch { trailerRepository.changeVolume(by) } }
+
     val preferences: StateFlow<HomeRowPreferences> = homeRowPreferences.preferences
 
     /** The streaming services (Netflix, Disney+ ...) the installed addons have catalogues for, in the person's own order: Home's tiles, switched and ordered here. */

@@ -30,6 +30,7 @@ import com.mangotv.app.data.layout.LayoutChoice
 import com.mangotv.app.data.layout.LayoutPreferencesRepository
 import com.mangotv.app.ui.theme.MangoTvTheme
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -121,6 +122,35 @@ class LayoutSettingsTest {
     }
 
     @Test
+    fun `left and right change how loud trailers are, and it is kept`() {
+        val trailers = app.container.trailerPreferencesRepository
+        show(SettingsCategory.HOME_ROWS)
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("Autoplay trailers")).fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnUiThread { rows.getValue(SettingsCategory.HOME_ROWS).requestFocus() }
+        press(Key.DirectionRight)
+        repeat(12) { if (card("Trailer volume").let { runCatching { it.assertExists() }.isFailure }) press(Key.DirectionDown) }
+        card("Trailer volume").assertExists()
+        fun turn(key: Key, to: Int) {
+            press(key)
+            rule.waitUntil(5000) { trailers.preferences.value?.volume == to }
+            rule.waitUntil(5000) { rule.onAllNodes(hasText("$to%")).fetchSemanticsNodes().isNotEmpty() }
+        }
+        turn(Key.DirectionLeft, 90)
+        repeat(2) { rule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) } }
+        turn(Key.DirectionLeft, 60) // none of the quick presses is lost
+        repeat(5) { press(Key.DirectionLeft) }
+        turn(Key.DirectionLeft, 10) // silent is what the switch is for
+        repeat(4) { press(Key.DirectionRight) }
+        turn(Key.DirectionRight, 60)
+        save("-volume")
+        assertEquals(60, trailers.preferences.value!!.loudness)
+        runBlocking { trailers.setSound(false) }
+        rule.waitUntil(5000) { trailers.preferences.value?.loudness == 0 }
+        assertEquals("the volume is kept for when the sound is back", 60, trailers.preferences.value!!.volume)
+        runBlocking { trailers.setSound(true); trailers.changeVolume(100) }
+    }
+
+    @Test
     fun `the trailer switches are only there in the modern layout`() {
         show(SettingsCategory.HOME_ROWS)
         rule.waitUntil(5000) { rule.onAllNodes(hasText("Autoplay trailers")).fetchSemanticsNodes().isNotEmpty() }
@@ -128,6 +158,7 @@ class LayoutSettingsTest {
         rule.waitForIdle()
         rule.onNodeWithText("Autoplay trailers").assertDoesNotExist()
         rule.onNodeWithText("Trailer sound").assertDoesNotExist()
+        rule.onNodeWithText("Trailer volume").assertDoesNotExist()
         layout.set(LayoutChoice.MODERN)
         rule.waitForIdle()
         rule.onNodeWithText("Autoplay trailers").assertExists()

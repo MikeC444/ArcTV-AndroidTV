@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.ClickSound
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.theme.MangoDimens
+import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.TextPrimary
 import kotlin.math.roundToInt
 
@@ -83,12 +84,13 @@ fun ColumnScope.SoundSettingsContent(
         }
         item(key = "volume_row") {
             // No focusLeft wired here (unlike this pane's siblings) --
-            // NavigationVolumeRow's own onPreviewKeyEvent below already
+            // VolumeRow's own onPreviewKeyEvent below already
             // consumes DirectionLeft to lower the volume, so a focusLeft
             // override would never actually be reached.
-            NavigationVolumeRow(
+            VolumeRow(
+                label = "Navigation Volume",
                 volume = preferences.navigationVolume,
-                onVolumeChange = viewModel::setNavigationVolume,
+                onTurn = { viewModel.setNavigationVolume((preferences.navigationVolume + it).coerceIn(0f, 1f)) },
                 focusRequester = contentFocusRequester,
                 focusUp = navFocusRequester
             )
@@ -96,15 +98,19 @@ fun ColumnScope.SoundSettingsContent(
     }
 }
 
+/** A volume from 0 to 1. LEFT and RIGHT turn it, by less or more than nothing ([onTurn]). */
 @Composable
-private fun NavigationVolumeRow(
+internal fun VolumeRow(
+    label: String,
     volume: Float,
-    onVolumeChange: (Float) -> Unit,
+    onTurn: (Float) -> Unit,
+    dimmed: Boolean = false,
+    focusedScale: Float = MangoMotion.FocusScale,
     focusRequester: FocusRequester? = null,
     focusUp: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
-    val labelColor = if (focused) TextPrimary else SettingsLook.text2
+    val labelColor = if (dimmed) SettingsLook.text3 else if (focused) TextPrimary else SettingsLook.text2
 
     TvFocusSurface(
         // Nothing to "click" here -- LEFT/RIGHT (intercepted below) is how
@@ -113,6 +119,7 @@ private fun NavigationVolumeRow(
         // control that doesn't do anything on select.
         onClick = {},
         clickSound = ClickSound.NONE,
+        focusedScale = focusedScale,
         modifier = Modifier
             .fillMaxWidth()
             .onPreviewKeyEvent { event ->
@@ -122,7 +129,7 @@ private fun NavigationVolumeRow(
                     Key.DirectionRight -> VOLUME_STEP
                     else -> return@onPreviewKeyEvent false
                 }
-                onVolumeChange((volume + delta).coerceIn(0f, 1f))
+                onTurn(delta)
                 true
             },
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
@@ -141,7 +148,7 @@ private fun NavigationVolumeRow(
                 Icon(imageVector = Icons.Filled.VolumeUp, contentDescription = null, tint = labelColor)
                 Spacer(Modifier.width(16.dp))
                 Text(
-                    text = "Navigation Volume",
+                    text = label,
                     color = labelColor,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
@@ -164,7 +171,7 @@ private fun NavigationVolumeRow(
                     modifier = Modifier
                         .fillMaxWidth(volume.coerceIn(0f, 1f))
                         .fillMaxHeight()
-                        .background(SettingsLook.accent)
+                        .background(if (dimmed) SettingsLook.text3 else SettingsLook.accent)
                 )
             }
             if (focused) {

@@ -54,8 +54,8 @@ class TrailerPlayer(private val context: Context) {
 
     enum class Event { PLAYING, ENDED, FAILED }
 
-    /** Starts the first of [ids] that plays, in [holder]. [onEvent] hears about this trailer only, never about an earlier one. With [goOn] one that was stopped goes on from there. False when it can't be tried now. */
-    fun play(holder: ViewGroup, ids: List<String>, sound: Boolean, goOn: Boolean = false, onEvent: (Event) -> Unit): Boolean {
+    /** Starts the first of [ids] that plays, in [holder], at [volume] percent or silently at 0. [onEvent] hears about this trailer only, never about an earlier one. With [goOn] one that was stopped goes on from there. False when it can't be tried now. */
+    fun play(holder: ViewGroup, ids: List<String>, volume: Int, goOn: Boolean = false, onEvent: (Event) -> Unit): Boolean {
         if (ids.isEmpty()) return false
         if (broken) return false.also { explain("this device can't play them (its web view is missing or keeps stopping)") }
         if (memoryIsLow()) return false.also { explain("this device is short of memory") }
@@ -66,7 +66,7 @@ class TrailerPlayer(private val context: Context) {
         view.onResume()
         token++
         listener = onEvent
-        run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $sound, $goOn)")
+        run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $volume, $goOn)")
         return true
     }
 

@@ -30,11 +30,11 @@ function stopTimer(name) { clearTimeout(timers[name]); timers[name] = 0; }
 function timer(name, ms, run) { stopTimer(name); timers[name] = setTimeout(run, ms); }
 function stopTimers() { for (var name in timers) stopTimer(name); }
 
-function arcPlay(token, ids, sound, goOn) {
+function arcPlay(token, ids, volume, goOn) {
   leave();
   stopTimers();
   if (ready) speed(1);
-  job = { token: token, ids: ids, at: -1, sound: sound, goOn: goOn, started: false, shown: false, away: false, paused: false, loading: false, why: [] };
+  job = { token: token, ids: ids, at: -1, volume: volume, goOn: goOn, started: false, shown: false, away: false, paused: false, loading: false, why: [] };
   if (ready) next();
   else if (noScript) fail("YouTube could not be reached");
   else timer("ready", LAST_MS, function () { fail("YouTube's player did not start"); });
@@ -82,7 +82,7 @@ function show() {
   if (job.away) rest(); else reveal();
 }
 function reveal() {
-  if (job.sound) fadeIn(0);
+  if (job.volume) fadeIn(0);
   tell("playing");
 }
 function speed(rate) { try { player.setPlaybackRate(rate); } catch (e) {} }
@@ -112,11 +112,12 @@ function arcBack() {
   try { player.seekTo(Math.max(0, player.getCurrentTime() - CLEAR_MS / 1000), true); } catch (e) {}
   player.playVideo();
 }
-function fadeIn(volume) {
+/** In ten steps up to the volume that is set in the app. */
+function fadeIn(step) {
   if (!job || !job.shown) return;
-  player.setVolume(volume);
-  if (volume === 0) player.unMute();
-  if (volume < 100) timer("volume", 60, function () { fadeIn(volume + 10); });
+  player.setVolume(Math.round(job.volume * step / 10));
+  if (step === 0) player.unMute();
+  if (step < 10) timer("volume", 60, function () { fadeIn(step + 1); });
 }
 function onState(event) {
   if (!job) return;

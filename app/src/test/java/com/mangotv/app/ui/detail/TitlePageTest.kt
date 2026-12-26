@@ -546,13 +546,13 @@ class TitlePageTest {
 
     @Test
     fun `a film's trailer plays in its picture, is put aside when that is out of sight, and is back at once`() {
-        trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, sound = true) { "aaaaaaaaaaa" }
+        trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, volume = 60) { "aaaaaaaaaaa" }
         open(film.copy(trailerIds = listOf("bbbbbbbbbbb")), like = alike)
         assertNull("the page itself comes first", player())
         settle(1500)
         val web = player()!!.also { web = it }
         rule.runOnUiThread { shadowOf(web).webViewClient.onPageFinished(web, "https://web.arctv.org/tv-trailer") }
-        assertEquals("arcPlay(1, [\"bbbbbbbbbbb\"], true, true)", lastAsked())
+        assertEquals("arcPlay(1, [\"bbbbbbbbbbb\"], 60, true)", lastAsked())
         focusIsOn("Play") // the player takes nothing of the remote
         fun logo() = rule.onAllNodes(hasText(film.title), useUnmergedTree = true).fetchSemanticsNodes().size
         val before = logo()
@@ -581,7 +581,7 @@ class TitlePageTest {
         assertEquals("arcStop()", lastAsked())
         press(Key.DirectionDown, 2)
         press(Key.DirectionUp, 2)
-        assertTrue(lastAsked(), lastAsked().startsWith("arcPlay") && lastAsked().endsWith("true, true)"))
+        assertTrue(lastAsked(), lastAsked().startsWith("arcPlay") && lastAsked().endsWith("60, true)"))
 
         // none of the addon's plays: the account's own is tried, and with none at all the picture simply stays
         player(says = "failed")
@@ -593,11 +593,11 @@ class TitlePageTest {
 
     @Test
     fun `no trailer by itself when that is turned off, and none for a show with episodes`() {
-        trailers = HomeTrailers(TrailerPlayer(app), autoplay = false, sound = true) { "aaaaaaaaaaa" }
+        trailers = HomeTrailers(TrailerPlayer(app), autoplay = false, volume = 60) { "aaaaaaaaaaa" }
         open(film.copy(trailerIds = listOf("bbbbbbbbbbb")), like = alike)
         settle(3000)
         assertNull(player())
-        change { trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, sound = true) { "aaaaaaaaaaa" }; content = show }
+        change { trailers = HomeTrailers(TrailerPlayer(app), autoplay = true, volume = 60) { "aaaaaaaaaaa" }; content = show }
         settle(3000)
         assertNull(player())
     }

@@ -51,6 +51,7 @@ import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.TextPrimary
+import kotlin.math.roundToInt
 
 private const val HUB = "hub"
 private const val STREAMING = "streaming"
@@ -224,6 +225,15 @@ fun ColumnScope.HomeRowsSettingsContent(
                             onToggle = { viewModel.setTrailerSound(!trailers.sound) },
                             dimmed = !trailers.autoplay,
                             focusLeft = sidebarFocusRequester
+                        )
+                    }
+                    item(key = "trailers_volume") {
+                        VolumeRow(
+                            label = "Trailer volume",
+                            volume = trailers.volume / 100f,
+                            onTurn = { viewModel.changeTrailerVolume((it * 100).roundToInt()) },
+                            dimmed = !trailers.autoplay || !trailers.sound,
+                            focusedScale = 1.02f
                         )
                     }
                 }

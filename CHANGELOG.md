@@ -6671,7 +6671,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** Done on a branch, built and unit-tested; on main, except that Home's posters wait 1.8 s instead of 1, which is on a branch.
+**Status:** On main, built and unit-tested.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
@@ -6691,7 +6691,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 
-**Status:** On main. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
+**Status:** On main, except the trailer volume, which is on a branch. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
 
 **Context:** The owner reported that trailers do not work on a film's page. They were left out there on purpose (Post-Milestone-201 to 208) until Home's were known to play.
 
@@ -6699,6 +6699,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 - `BigPicture` in `TitlePage.kt`: after 1.2 s the trailer is fetched, unseen, and fades in over the picture and its logo as on Home. When more than half of the picture is out of sight, or the Plus question or a poster's menu is over it, the trailer is put aside: silent and at a quarter of its speed for up to a minute, then paused. Back in sight it is there at once, without the page's wait, a new load and YouTube's title (about 4 s when it had been paused). Its item of the list is pinned meanwhile, as a web view that leaves the window stops. It stops when the page is left, and goes on from there if the page is opened again within 45 s. It follows "Autoplay trailers" and "Trailer sound". A show with episodes has no picture there, so it has no trailer either. Original is as before.
 - `PanelTrailer` and `rememberHomeTrailers` are shared by Home and this page. The addon's trailers come first, then what the Trailer button's look-up found, which is not asked twice.
 - One player for the whole app (`LocalTrailerPlayer`, made in `MangoNavHost`) instead of one for each page: a film opened from Home finds YouTube's player loaded. It is let go 45 s after its last trailer, in the background, and when the sources or the video player open. `stop` names its box, so a page that is leaving can't stop the next one's trailer.
+- Settings, Home Rows: "Trailer volume", 10 to 100 % of YouTube's own volume in steps of 10 (100 until changed), for Home and a film's page; `arcPlay` is given the volume instead of sound or no sound. Trailers are not equally loud and the app can't hear them, so it can't even them out. A press is added to what is stored, so quick ones are not lost. The slider is the one of the navigation sounds (`VolumeRow`).
 - `trailer_player.html`: the last trailer to try, and YouTube's own player, get 60 s instead of 20 to start. After a stall the unseen first seconds are 1.2 s, not 4 in one go again.
 - `trailer_player.html`: `goOn`, and it gives up when YouTube's script or player never loads; before, it waited for ever. Why a trailer does not play is in the log (tag `TrailerPlayer`).
 

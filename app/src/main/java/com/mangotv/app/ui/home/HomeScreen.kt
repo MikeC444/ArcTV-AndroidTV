@@ -101,7 +101,7 @@ fun HomeScreen(
                 val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
                 val original = isOriginalLayout()
                 // nothing plays by itself in the original layout, so it has no player at all
-                val trailers = if (original) remember { HomeTrailers(null, autoplay = false, sound = false, viewModel::findTrailer) } else rememberHomeTrailers(viewModel::findTrailer)
+                val trailers = if (original) remember { HomeTrailers(null, autoplay = false, volume = 0, viewModel::findTrailer) } else rememberHomeTrailers(viewModel::findTrailer)
                 HomeContent(
                     state = if (original) remember(state) { state.copy(sections = originalOrder(state.sections)) } else state,
                     onNavigate = onNavigate,
@@ -170,8 +170,8 @@ internal fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTrail
         }
     }
     val autoplay = inFront && preferences?.autoplay == true
-    val sound = preferences?.sound == true
-    return remember(autoplay, sound) { HomeTrailers(player, autoplay, sound, find) }
+    val volume = preferences?.loudness ?: 0
+    return remember(autoplay, volume) { HomeTrailers(player, autoplay, volume, find) }
 }
 
 /**

@@ -176,7 +176,7 @@ data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
 }
 
 /** The one trailer player of Home, or of a film's page, and what it may do; null players (previews, tests) and a switched-off setting mean pictures only. */
-class HomeTrailers(val player: TrailerPlayer?, val autoplay: Boolean, val sound: Boolean, val find: suspend (Content) -> String?)
+class HomeTrailers(val player: TrailerPlayer?, val autoplay: Boolean, val volume: Int, val find: suspend (Content) -> String?)
 
 /**
  * Glides item [index] to the start of the list (just inside its padding) and keeps it on course while other items change size on the way: a poster that is closing,
@@ -656,13 +656,13 @@ internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size
             player.away(box)
         } else if (over) round++ else player.back(box)
     }
-    LaunchedEffect(box, trailers.sound, round) {
+    LaunchedEffect(box, trailers.volume, round) {
         if (box == null) return@LaunchedEffect
         over = false
         // Plays until the trailer is over, true, or until it is known that none of them plays, false
         suspend fun plays(ids: List<String>): Boolean = suspendCancellableCoroutine { done ->
             var played = false
-            val trying = player.play(box, ids, trailers.sound, goOn) { event ->
+            val trying = player.play(box, ids, trailers.volume, goOn) { event ->
                 if (event == TrailerPlayer.Event.PLAYING) played = true
                 tell(event == TrailerPlayer.Event.PLAYING && seen)
                 if (event != TrailerPlayer.Event.PLAYING && done.isActive) done.resume(played)

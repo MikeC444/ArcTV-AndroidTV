@@ -128,7 +128,7 @@ class DetailTrailerTest {
         val web = player()
         assertNotNull("the player is on the page", web)
         ready(web)
-        assertEquals("arcPlay([\"one-trailer\"], true, true)", asked(web))
+        assertEquals("arcPlay([\"one-trailer\"], 100, true)", asked(web))
         go(null)
         assertNull("it went with the page", player())
     }
@@ -141,10 +141,10 @@ class DetailTrailerTest {
         ready(web)
         go("two")
         assertSame(web, player())
-        assertEquals("arcPlay([\"two-trailer\"], true, true)", asked(web))
+        assertEquals("arcPlay([\"two-trailer\"], 100, true)", asked(web))
         go(null)
         assertSame(web, player())
-        assertEquals("arcPlay([\"one-trailer\"], true, true)", asked(web))
+        assertEquals("arcPlay([\"one-trailer\"], 100, true)", asked(web))
         go(null)
         assertEquals("nothing plays on a page without one", "arcStop()", asked(web))
     }

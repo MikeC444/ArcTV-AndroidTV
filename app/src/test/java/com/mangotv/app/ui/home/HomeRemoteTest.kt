@@ -128,7 +128,7 @@ class HomeRemoteTest {
                     HomeContent(
                         state = HomeUiState.Success(hero, listOfNotNull(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).map { s -> if (s === tiles) s else s.copy(items = s.items.map(posters)) }.let { if (original) originalOrder(it) else it }, heroPending),
                         onNavigate = {}, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
-                        trailers = HomeTrailers(null, autoplay = true, sound = true, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
+                        trailers = HomeTrailers(null, autoplay = true, volume = 100, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
                         original = original
                     )
                     val c = app.container
