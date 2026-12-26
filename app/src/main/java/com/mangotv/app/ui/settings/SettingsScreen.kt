@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MusicNote
@@ -95,6 +97,7 @@ internal enum class SettingsCategory(val icon: ImageVector, val title: String, v
     PLUS_SETTINGS(Icons.Filled.Tune, "Plus settings", "Switches for your Plus features"),
     RECOMMENDATIONS(Icons.Filled.Stars, "Recommendations", "What shapes your Picked for you row"),
     STATS(Icons.Filled.BarChart, "Your stats", "How much you watch, at a glance"),
+    LAYOUT(Icons.Filled.DashboardCustomize, "Layout", "Choose how Arc TV looks"),
     ADDONS(Icons.Filled.Extension, "Addons", "Manage installed content providers"),
     HOME_ROWS(Icons.Filled.GridView, "Home Rows", "Choose which rows show up on Home"),
     BLOCKED_GENRES(Icons.Filled.Block, "Blocked Genres", "Hide genres you don't want to see"),
@@ -108,6 +111,7 @@ internal enum class SettingsCategory(val icon: ImageVector, val title: String, v
 /** The side navigation's groups, in the same order and with the same headings as the web app's Settings. */
 private val SettingsGroups: List<Pair<String, List<SettingsCategory>>> = listOf(
     "You" to listOf(SettingsCategory.ACCOUNT, SettingsCategory.PLUS, SettingsCategory.PLUS_SETTINGS, SettingsCategory.RECOMMENDATIONS, SettingsCategory.STATS),
+    "Appearance" to listOf(SettingsCategory.LAYOUT),
     "Content" to listOf(SettingsCategory.ADDONS, SettingsCategory.HOME_ROWS, SettingsCategory.BLOCKED_GENRES),
     "Playback & sound" to listOf(SettingsCategory.PLAYER, SettingsCategory.SUBTITLES, SettingsCategory.AUDIO, SettingsCategory.SOUNDS),
     "App" to listOf(SettingsCategory.UPDATES)
@@ -122,6 +126,7 @@ fun SettingsScreen(
 ) {
     val navFocusRequester = remember { FocusRequester() }
     val accountRowFocusRequester = remember { FocusRequester() }
+    val layoutRowFocusRequester = remember { FocusRequester() }
     val addonsRowFocusRequester = remember { FocusRequester() }
     val homeRowsRowFocusRequester = remember { FocusRequester() }
     val blockedGenresRowFocusRequester = remember { FocusRequester() }
@@ -155,6 +160,7 @@ fun SettingsScreen(
 
     fun rowFocusRequesterFor(category: SettingsCategory): FocusRequester = when (category) {
         SettingsCategory.ACCOUNT -> accountRowFocusRequester
+        SettingsCategory.LAYOUT -> layoutRowFocusRequester
         SettingsCategory.ADDONS -> addonsRowFocusRequester
         SettingsCategory.HOME_ROWS -> homeRowsRowFocusRequester
         SettingsCategory.BLOCKED_GENRES -> blockedGenresRowFocusRequester
@@ -246,7 +252,7 @@ internal fun SettingsLayout(
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                // The side navigation: a rounded panel of grouped categories (You / Content / Playback & sound), wide enough that no name
+                // The side navigation: a rounded panel of grouped categories (You / Appearance / Content / Playback & sound), wide enough that no name
                 // is squeezed. It scrolls with the remote if the groups don't fit. The padding inside the scroll leaves room for a
                 // focused row's scale-up and outline, so the padding sits inside the scroll area (outside it the scroll area would clip them at its edges).
                 Column(
@@ -432,18 +438,7 @@ internal fun SettingsDetailPane(
     onSeePlus: () -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryIconTile(category.icon, highlighted = true, size = 40)
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(text = category.title, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(2.dp))
-                Text(text = category.subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DividerSubtle))
-        Spacer(Modifier.height(12.dp))
+        SettingsPaneHeading(category)
 
         when (category) {
             SettingsCategory.ACCOUNT -> AccountSettingsContent(
@@ -452,6 +447,11 @@ internal fun SettingsDetailPane(
                 contentFocusRequester = contentFocusRequester,
                 sidebarFocusRequester = sidebarFocusRequester,
                 onOpenProfiles = onOpenProfiles
+            )
+            SettingsCategory.LAYOUT -> LayoutSettingsContent(
+                navFocusRequester = navFocusRequester,
+                contentFocusRequester = contentFocusRequester,
+                sidebarFocusRequester = sidebarFocusRequester
             )
             SettingsCategory.ADDONS -> AddonsSettingsContent(
                 onAddAddon = onAddAddon,
@@ -513,6 +513,23 @@ internal fun SettingsDetailPane(
             )
         }
     }
+}
+
+/** The open category's icon, name and what it is for, at the top of its card. */
+@Composable
+internal fun ColumnScope.SettingsPaneHeading(category: SettingsCategory) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CategoryIconTile(category.icon, highlighted = true, size = 40)
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(text = category.title, color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(2.dp))
+            Text(text = category.subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DividerSubtle))
+    Spacer(Modifier.height(12.dp))
 }
 
 /** How much smaller Settings text is than the rest of the app (every size times this, never below 10sp), to fit more on screen at once. */

@@ -78,7 +78,9 @@ sealed interface HomeUiState {
     data object Empty : HomeUiState
     data class Success(
         val heroItems: List<Content>,
-        val sections: List<HomeSection>
+        val sections: List<HomeSection>,
+        /** No featured title yet, but the addons are still answering: its place shows a grey block, so the rows do not jump when it arrives. */
+        val heroPending: Boolean = false
     ) : HomeUiState
     data class Error(val message: String) : HomeUiState
 }
@@ -143,6 +145,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var continueWatchingSection: HomeSection? = null
     private var lastFetchFailed = false
     private var hasFetchedOnce = false
+    // Every addon has answered the fetch that is going on (or failed to): the featured titles are made up from whatever there is now.
+    private var fetchComplete = false
 
     // The hero's random 10, locked in the first time applyPreferences() runs
     // against real live-fetched data (see its own comment for why not
@@ -286,6 +290,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             rawSections = emptyList()
             lastFetchFailed = false
             hasFetchedOnce = true
+            fetchComplete = true
             _uiState.value = HomeUiState.Empty
             return
         }
@@ -296,6 +301,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         // boot (nothing to show yet) behaves exactly as before.
         if (!showingCacheOnly) _uiState.value = HomeUiState.Loading
 
+        fetchComplete = false
         val wasShowingCacheOnly = showingCacheOnly
         val sections = mutableListOf<HomeSection>()
         var anyProviderFailed = false
@@ -327,6 +333,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         lastFetchFailed = anyProviderFailed
+        fetchComplete = true
 
         if (sections.isEmpty()) {
             // Nothing arrived from any provider. If cache was showing and
@@ -341,10 +348,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (sections.isNotEmpty()) {
+            applyPreferences(homeRowPreferences.preferences.value) // the last word on the featured titles, now that nothing more is coming
             // Reuses the hero applyPreferences just derived and published
             // above rather than recomputing it, so what's cached always
             // matches what was actually shown.
-            val nextHero = catalogItems.shuffled().take(HERO_POOL_SIZE)
+            val nextHero = pickHeroTitles(catalogItems, HERO_POOL_SIZE)
                 .ifEmpty { (_uiState.value as? HomeUiState.Success)?.heroItems ?: emptyList() }
             homeCacheRepository.write(nextHero, sections)
             // Download their pictures now, quietly, so next launch's hero is already on disk.
@@ -416,16 +424,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         catalogItems = visibleSections.flatMap { it.items }.distinctBy { it.id }
         val hero = if (showingCacheOnly) {
             // A remembered hero (from last session) wins; otherwise a stand-in draw that isn't locked in.
-            randomHeroPool?.withoutBlocked(blockedGenres) ?: catalogItems.shuffled().take(HERO_POOL_SIZE)
+            randomHeroPool?.withoutBlocked(blockedGenres)?.ifEmpty { null } ?: pickHeroTitles(catalogItems, HERO_POOL_SIZE)
         } else {
-            if (randomHeroPool == null) {
-                randomHeroPool = catalogItems.shuffled().take(HERO_POOL_SIZE)
-            }
-            randomHeroPool.orEmpty().withoutBlocked(blockedGenres)
+            // What it already shows stays and is only added to, so the title on the screen never changes under the viewer; it is never settled on
+            // nothing (see growHeroTitles).
+            growHeroTitles(randomHeroPool.orEmpty().withoutBlocked(blockedGenres), catalogItems, HERO_POOL_SIZE, fetchComplete)
+                .also { if (it.isNotEmpty()) randomHeroPool = it }
         }
 
         _uiState.value = when {
-            hero.isNotEmpty() || sections.isNotEmpty() -> HomeUiState.Success(hero, sections)
+            hero.isNotEmpty() || sections.isNotEmpty() -> HomeUiState.Success(hero, sections, heroPending = hero.isEmpty() && !showingCacheOnly && !fetchComplete)
             lastFetchFailed -> HomeUiState.Error("Couldn't reach your installed addons. Check your connection and try again.")
             else -> HomeUiState.Empty
         }

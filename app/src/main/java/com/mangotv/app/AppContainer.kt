@@ -47,6 +47,7 @@ import com.mangotv.app.data.sync.SettingsSyncRepository
 import com.mangotv.app.data.sync.SyncManager
 import com.mangotv.app.data.sync.WatchedBackfillState
 import com.mangotv.app.data.sync.WatchlistSyncRepository
+import com.mangotv.app.data.layout.LayoutPreferencesRepository
 import com.mangotv.app.data.trailer.TrailerPreferencesRepository
 import com.mangotv.app.data.trailer.TrailerRepository
 import com.mangotv.app.data.update.UpdatePreferencesRepository
@@ -290,6 +291,7 @@ class AppContainer(context: Context) {
     }
     // Lazy, same reasoning as trailerRepository below: only "Picked for you" (a Plus preview) reads it.
     val featureCacheRepository: FeatureCacheRepository by lazy { FeatureCacheRepository(context) }
+    val layoutPreferencesRepository: LayoutPreferencesRepository by lazy { LayoutPreferencesRepository(context) }
     val trailerPreferencesRepository: TrailerPreferencesRepository by lazy { TrailerPreferencesRepository(context) }
     val soundPreferencesRepository: SoundPreferencesRepository by lazy { SoundPreferencesRepository(context) }
     val uiSoundPlayer: UiSoundPlayer by lazy { UiSoundPlayer(context, soundPreferencesRepository) }

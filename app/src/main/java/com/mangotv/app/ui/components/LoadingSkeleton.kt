@@ -27,8 +27,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.ui.browse.GRID_COLUMNS
 import com.mangotv.app.ui.home.HomeSizes
+import com.mangotv.app.ui.home.original.OriginalHomeSkeleton
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoSurfaceHigh
@@ -37,6 +39,7 @@ import com.mangotv.app.ui.theme.TextPrimary
 /** Home before anything has arrived, in Home's own shapes (see HomeSizes): the featured card, the streaming tiles and the top of a row of posters. */
 @Composable
 fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
+    if (isOriginalLayout()) return OriginalHomeSkeleton(modifier)
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(MangoBackground).clipToBounds()) {
         val sizes = HomeSizes(rowWidth = maxWidth, screenHeight = maxHeight)
         Column(Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, top = MangoDimens.NavBarHeight)) {

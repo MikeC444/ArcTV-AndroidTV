@@ -3,13 +3,24 @@ package com.mangotv.app.ui.home
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mangotv.app.MangoTvApplication
+import com.mangotv.app.data.layout.isOriginalLayout
+import com.mangotv.app.ui.components.ContentRow
+import com.mangotv.app.ui.components.ShimmerBox
+import com.mangotv.app.ui.home.original.ORIGINAL_POSTER_SCALE
+import com.mangotv.app.ui.home.original.OriginalHeroLight
+import com.mangotv.app.ui.home.original.OriginalHeroSection
+import com.mangotv.app.ui.home.original.OriginalTilesRow
+import com.mangotv.app.ui.home.original.originalOrder
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import com.mangotv.app.data.trailer.TrailerPlayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -28,12 +39,7 @@ import androidx.compose.runtime.Composable
 import com.mangotv.app.ui.components.LocalCardActionsMenu
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.mangotv.app.data.model.RowStyle
 import com.mangotv.app.ui.components.limitVerticalKeyRepeat
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,14 +98,17 @@ fun HomeScreen(
             is HomeUiState.Empty -> HomeEmptyScreen(onNavigate = onNavigate)
             is HomeUiState.Success -> {
                 val savedIds by viewModel.savedIds.collectAsStateWithLifecycle()
-                val trailers = rememberHomeTrailers(viewModel::findTrailer)
+                val original = isOriginalLayout()
+                // nothing plays by itself in the original layout, so it has no player at all
+                val trailers = if (original) remember { HomeTrailers(null, autoplay = false, sound = false, viewModel::findTrailer) } else rememberHomeTrailers(viewModel::findTrailer)
                 HomeContent(
-                    state = state,
+                    state = if (original) remember(state) { state.copy(sections = originalOrder(state.sections)) } else state,
                     onNavigate = onNavigate,
                     onResume = onResume,
                     savedIds = savedIds,
                     onToggleMyList = viewModel::toggleMyList,
-                    trailers = trailers
+                    trailers = trailers,
+                    original = original
                 )
             }
         }
@@ -163,6 +172,10 @@ private fun rememberHomeTrailers(find: suspend (Content) -> String?): HomeTraile
     return remember(autoplay, sound) { HomeTrailers(player, autoplay, sound, find) }
 }
 
+/**
+ * Home itself. [original] draws it as it was before the modern look (Settings > Layout): the picture and the rows are then those of `ui/home/original`, while
+ * how the remote moves through the page, and finds its way back to a poster, is the same code for both.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeContent(
@@ -172,13 +185,15 @@ fun HomeContent(
     savedIds: Set<String>,
     onToggleMyList: (Content) -> Unit,
     trailers: HomeTrailers,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    original: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val playFocusRequester = remember { FocusRequester() }
     val homeNavFocusRequester = remember { FocusRequester() }
     var hasRequestedInitialFocus by remember { mutableStateOf(false) }
+    val hasHero = state.heroItems.isNotEmpty()
 
     // The poster that held focus when the person left Home (to a title's Detail page and so on), so BACK lands on that
     // exact poster again instead of the nav bar at the top. rememberSaveable, not remember: Navigation-Compose tears
@@ -226,7 +241,11 @@ fun HomeContent(
             fallbackRowListState.scrollToItem(target.itemIndex)
             withFrameNanos { }
         }
-        runCatching { fallbackFocusRequester.requestFocus() }
+        // The row may get its requester only on the next frame: try once more before giving up.
+        if (runCatching { fallbackFocusRequester.requestFocus() }.isFailure) {
+            withFrameNanos { }
+            runCatching { fallbackFocusRequester.requestFocus() }
+        }
         fallbackTarget = null
     }
 
@@ -321,7 +340,9 @@ fun HomeContent(
     // bring-into-view, which stuttered however it was tuned. A new row cancels the move to the one before it, so a held key never piles moves up.
     LaunchedEffect(focusedRowIndex, heroRegionFocused) {
         val rowIndex = focusedRowIndex ?: return@LaunchedEffect
-        if (!heroRegionFocused) listState.glideToStart(rowIndex + 1) // offset for the "hero" item at index 0
+        if (heroRegionFocused) return@LaunchedEffect
+        val lazyIndex = rowIndex + 1 // offset for the "hero" item at index 0
+        if (original) listState.glideToMiddle(lazyIndex) else listState.glideToStart(lazyIndex)
     }
 
     fun navigateToContent(target: Content) {
@@ -330,13 +351,14 @@ fun HomeContent(
         onNavigate(MangoRoutes.detail(providerId, target.type, target.id))
     }
 
-    // The soft colour wash behind the hero (as on the web app): the colour of the title on show's artwork, glowing down from the top of the page behind the bar and the featured
-    // card, and fading between titles; none while the picture has no colour to take.
-    var washTarget by remember { mutableStateOf<Color?>(null) }
-    var lastWash by remember { mutableStateOf(Color.Transparent) }
-    LaunchedEffect(washTarget) { washTarget?.let { lastWash = it } }
-    val heroWashColor by animateColorAsState(lastWash, animationSpec = tween(900), label = "heroWashColor")
-    val washAlpha by animateFloatAsState(if (washTarget != null) 0.34f else 0f, animationSpec = tween(900), label = "heroWashAlpha")
+    // The pictures the featured title's light is made of: its own, and the one whose turn is next
+    var lightOf by remember { mutableStateOf<String?>(null) }
+    var lightNext by remember { mutableStateOf<String?>(null) }
+    var washColor by remember { mutableStateOf<Color?>(null) } // the original layout's one-colour light
+    if (original) {
+        val context = LocalContext.current
+        LaunchedEffect(lightOf) { washColor = lightOf?.let { backdropWashColor(context, it) } }
+    }
     // At the very top there is nothing behind the bar but that light; once rows pass under it, the bar gets the page's own dark behind it
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 8 } }
 
@@ -349,6 +371,21 @@ fun HomeContent(
         // Only the page itself is in here: what a BoxWithConstraints holds is composed a step later than the rest, and the bar has to be there for the first focus
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val sizes = remember(maxWidth, maxHeight) { HomeSizes(rowWidth = maxWidth, screenHeight = maxHeight) }
+        if (!original && hasHero) {
+            // The light around the featured card, behind everything: it moves up with the page and is gone by the time the card is. Only the layer is moved, so
+            // scrolling draws nothing anew.
+            val cardFoot = MangoDimens.NavBarHeight + sizes.cardHeight
+            AmbientLightLayer(
+                url = lightOf,
+                next = lightNext,
+                foot = LightSpill / (cardFoot + LightSpill),
+                modifier = Modifier.fillMaxWidth().height(cardFoot + LightSpill).graphicsLayer {
+                    val scrolled = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+                    alpha = ((cardFoot.toPx() - scrolled) / (cardFoot.toPx() * 0.6f)).coerceIn(0f, 1f)
+                    translationY = -minOf(scrolled, cardFoot.toPx())
+                }
+            )
+        }
         // The outer list is scrolled exclusively by the explicit
         // LaunchedEffect above now -- disabling Compose's own
         // automatic bring-into-view here stops it from also reacting to a
@@ -358,55 +395,73 @@ fun HomeContent(
         CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = MangoDimens.NavBarHeight),
+                contentPadding = PaddingValues(top = if (original) 0.dp else MangoDimens.NavBarHeight),
                 modifier = Modifier
                     .nestedScroll(heroScrollLock)
                     .fillMaxSize()
             ) {
                 item(key = "hero") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawBehind { drawTopWash(heroWashColor, washAlpha) }
-                            .padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap)
-                    ) {
-                    HeroSection(
-                        width = sizes.inner,
-                        height = sizes.cardHeight,
-                        onBackdropColor = { washTarget = it },
-                        items = state.heroItems,
-                        playFocusRequester = playFocusRequester,
-                        onPlay = { content ->
-                            content.providerId?.let { pid ->
-                                onNavigate(MangoRoutes.sources(pid, content.type, content.id))
-                            }
-                        },
-                        savedIds = savedIds,
-                        onAddToList = onToggleMyList,
-                        onMoreInfo = ::navigateToContent,
-                        findTrailer = trailers.find,
-                        navUpFocusRequester = homeNavFocusRequester,
-                        onNavigateUpPastHero = {
-                            // Imperative, not focusProperties-driven: pressing UP
-                            // from any hero button forces the list back to true
-                            // top and moves focus straight to the (always
-                            // composed, never-virtualized) nav bar, rather than
-                            // routing through a FocusRequester on a lazily
-                            // composed list item — see HeroSection for why that
-                            // approach crashed.
-                            heroRegionFocused = true
-                            coroutineScope.launch {
-                                listState.scrollToItem(0, 0)
-                                runCatching { homeNavFocusRequester.requestFocus() }
-                            }
-                        },
-                        onNavigateDownFromHero = {
-                            // Leaving the hero/nav region: let the watchdog
-                            // above stop pinning the list, since scrolling into
-                            // the first content row from here is desired.
-                            heroRegionFocused = false
+                    val onPlay = { content: Content ->
+                        content.providerId?.let { pid -> onNavigate(MangoRoutes.sources(pid, content.type, content.id)) }
+                        Unit
+                    }
+                    val onShow = { picture: String?, next: String? ->
+                        lightOf = picture
+                        lightNext = next
+                    }
+                    // Imperative, not focusProperties-driven: pressing UP from any hero button forces the list back to true top and moves focus straight to
+                    // the (always composed, never-virtualized) nav bar, rather than routing through a FocusRequester on a lazily composed list item: that
+                    // crashed (see HeroSection).
+                    val onUpFromHero = {
+                        heroRegionFocused = true
+                        coroutineScope.launch {
+                            listState.scrollToItem(0, 0)
+                            runCatching { homeNavFocusRequester.requestFocus() }
                         }
-                    )
+                        Unit
+                    }
+                    // Leaving the hero/nav region: let the watchdog above stop pinning the list, since scrolling into the first content row from here is desired.
+                    val onDownFromHero = { heroRegionFocused = false }
+                    when {
+                        !hasHero && state.heroPending -> ShimmerBox(
+                            // Its place is kept while the addons are still answering, so the rows do not jump down when it arrives
+                            if (original) Modifier.fillMaxWidth().height(sizes.screenHeight * 0.82f)
+                            else Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap).size(sizes.inner, sizes.cardHeight),
+                            shape = RoundedCornerShape(if (original) 0.dp else 18.dp)
+                        )
+                        // no title to feature: the rows start under the bar (the list's own padding leaves its room in the modern layout)
+                        !hasHero -> Spacer(Modifier.height(if (original) MangoDimens.NavBarHeight else 1.dp))
+                        original -> OriginalHeroLight(washColor) {
+                            OriginalHeroSection(
+                                items = state.heroItems,
+                                playFocusRequester = playFocusRequester,
+                                onPlay = onPlay,
+                                onAddToList = onToggleMyList,
+                                onMoreInfo = ::navigateToContent,
+                                findTrailer = trailers.find,
+                                navUpFocusRequester = homeNavFocusRequester,
+                                onNavigateUpPastHero = onUpFromHero,
+                                onNavigateDownFromHero = onDownFromHero,
+                                savedIds = savedIds,
+                                onShow = onShow
+                            )
+                        }
+                        else -> HeroSection(
+                            items = state.heroItems,
+                            width = sizes.inner,
+                            height = sizes.cardHeight,
+                            playFocusRequester = playFocusRequester,
+                            onPlay = onPlay,
+                            onAddToList = onToggleMyList,
+                            onMoreInfo = ::navigateToContent,
+                            modifier = Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = HomeSizes.CardGap),
+                            findTrailer = trailers.find,
+                            navUpFocusRequester = homeNavFocusRequester,
+                            onNavigateUpPastHero = onUpFromHero,
+                            onNavigateDownFromHero = onDownFromHero,
+                            savedIds = savedIds,
+                            onShow = onShow
+                        )
                     }
                 }
                 itemsIndexed(state.sections, key = { _, section -> section.id }) { index, section ->
@@ -419,7 +474,12 @@ fun HomeContent(
                     }
                     val requester = if (restoring) restoreFocusRequester else if (fallingBack) fallbackFocusRequester else null
                     val requestedItem = if (restoring) restoreItemIndex ?: 0 else if (fallingBack) fallbackTarget?.itemIndex ?: 0 else 0
-                    val onRowFocus = { hasFocus: Boolean -> if (hasFocus) focusedRowIndex = index }
+                    val onRowFocus = { hasFocus: Boolean ->
+                        if (hasFocus) {
+                            focusedRowIndex = index
+                            heroRegionFocused = false
+                        }
+                    }
                     val onItemFocus = { itemIndex: Int ->
                         lastFocusedItemIndex = itemIndex
                         lastFocusedSectionId = section.id
@@ -437,11 +497,39 @@ fun HomeContent(
                             coroutineScope.launch {
                                 listState.animateScrollToItem(0, 0)
                                 heroRegionFocused = true
-                                runCatching { playFocusRequester.requestFocus() }
+                                runCatching { (if (hasHero) playFocusRequester else homeNavFocusRequester).requestFocus() }
                             }
                         }
                     }
-                    if (section.style == RowStyle.STREAMING_SERVICES) {
+                    if (original) {
+                        if (section.style == RowStyle.STREAMING_SERVICES) {
+                            OriginalTilesRow(
+                                section = section,
+                                rowWidth = sizes.rowWidth,
+                                onItemClick = ::openStreamingService,
+                                modifier = Modifier.padding(bottom = MangoDimens.RowSpacing),
+                                onNavigateUpPastRow = onUp,
+                                onFocusChanged = onRowFocus,
+                                targetFocusRequester = requester,
+                                targetItemIndex = requestedItem,
+                                onItemFocusChanged = onItemFocus,
+                                listState = rowState
+                            )
+                        } else {
+                            ContentRow(
+                                section = section,
+                                onItemClick = if (section.style == RowStyle.CONTINUE_WATCHING) onResume else ::navigateToContent,
+                                modifier = Modifier.padding(bottom = MangoDimens.RowSpacing),
+                                onNavigateUpPastRow = onUp,
+                                posterScale = ORIGINAL_POSTER_SCALE,
+                                onFocusChanged = onRowFocus,
+                                firstItemFocusRequester = requester,
+                                targetItemIndex = requestedItem,
+                                onItemFocusChanged = onItemFocus,
+                                listState = rowState
+                            )
+                        }
+                    } else if (section.style == RowStyle.STREAMING_SERVICES) {
                         HomeTilesRow(
                             section = section,
                             sizes = sizes,
@@ -478,36 +566,39 @@ fun HomeContent(
         }
 
         TopNavBar(
-            // always there on Home: the row the remote is on rests right under it
-            transparentBackground = atTop,
+            // always there on the modern Home: the row the remote is on rests right under it. The original one slides away and never has a band behind it.
+            visible = !original || rememberNavBarVisible(listState),
+            transparentBackground = original || atTop,
             modifier = Modifier
                 .align(Alignment.TopCenter),
             selectedIndex = 0,
             selectedItemFocusRequester = homeNavFocusRequester,
-            contentFocusRequester = playFocusRequester,
+            contentFocusRequester = playFocusRequester.takeIf { hasHero },
             onItemClick = { label -> routeForNavLabel(label)?.let(onNavigate) },
             onNavigateDown = {
-                // Scroll first, then focus — guarantees the Play button's
-                // hero item is actually composed before we try to focus it.
-                heroRegionFocused = true
-                coroutineScope.launch {
-                    listState.scrollToItem(0, 0)
-                    runCatching { playFocusRequester.requestFocus() }
+                if (hasHero) {
+                    // Scroll first, then focus — guarantees the Play button's
+                    // hero item is actually composed before we try to focus it.
+                    heroRegionFocused = true
+                    coroutineScope.launch {
+                        listState.scrollToItem(0, 0)
+                        runCatching { playFocusRequester.requestFocus() }
+                    }
+                } else if (state.sections.isNotEmpty()) {
+                    fallbackTarget = FocusRestoreTarget(0, 0) // nothing featured (yet): straight to the first row
                 }
             }
         )
     }
 }
 
-/** The light of the featured title's picture at the top of the page (the web app's `.home__wash`): strongest behind the bar, gone a little below the card. */
-private fun DrawScope.drawTopWash(color: Color, alpha: Float) {
-    if (alpha <= 0.001f || color.alpha == 0f) return
-    val top = -MangoDimens.NavBarHeight.toPx()
-    val height = size.height - top + 40.dp.toPx()
-    drawRect(
-        brush = Brush.verticalGradient(0f to color, 0.45f to color.copy(alpha = 0.45f), 1f to color.copy(alpha = 0f), startY = top, endY = top + height),
-        topLeft = Offset(0f, top),
-        size = Size(size.width, height),
-        alpha = alpha
-    )
+/** How far below the featured card its light reaches. */
+private val LightSpill = 190.dp
+
+/** The original layout's way of following the remote: the row it is on is brought to the middle of the screen. */
+private suspend fun LazyListState.glideToMiddle(index: Int) {
+    val info = layoutInfo.visibleItemsInfo.find { it.index == index }
+    // Not in view at all (a big jump): getting it on the screen matters more than having it exactly in the middle.
+    if (info == null) return animateScrollToItem(index)
+    animateScrollBy(info.offset + info.size / 2f - layoutInfo.viewportSize.height / 2f)
 }

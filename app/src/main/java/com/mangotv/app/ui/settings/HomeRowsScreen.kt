@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.provider.isServiceVisible
 import com.mangotv.app.data.provider.streamingServiceById
 import com.mangotv.app.ui.components.FilterPill
@@ -89,6 +90,7 @@ fun ColumnScope.HomeRowsSettingsContent(
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val services by viewModel.services.collectAsStateWithLifecycle()
     val trailerPreferences by viewModel.trailerPreferences.collectAsStateWithLifecycle()
+    val original = isOriginalLayout()
 
     // The page being shown ("hub", "streaming" or "addon:<id>") and the card the person opened last, so Back lands on it again
     var page by rememberSaveable { mutableStateOf(HUB) }
@@ -202,7 +204,8 @@ fun ColumnScope.HomeRowsSettingsContent(
                         focusLeft = sidebarFocusRequester
                     )
                 }
-                trailerPreferences?.let { trailers ->
+                // nothing plays by itself in the original layout, so there is nothing to switch
+                trailerPreferences?.takeIf { !original }?.let { trailers ->
                     item(key = "trailers_heading") {
                         Text(text = "Trailers", color = TextPrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
                     }

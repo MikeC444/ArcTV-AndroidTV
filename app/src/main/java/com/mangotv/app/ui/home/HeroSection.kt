@@ -40,11 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
-import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,18 +80,22 @@ import coil.request.ImageRequest
 import com.mangotv.app.data.trailer.TrailerLauncher
 import coil.compose.AsyncImagePainter
 import com.mangotv.app.data.model.Content
-import com.mangotv.app.ui.components.HeroIconButton
-import com.mangotv.app.ui.components.MangoButton
-import com.mangotv.app.ui.components.MangoButtonStyle
+import com.mangotv.app.ui.components.HeroIcons
+import com.mangotv.app.ui.components.HeroPlayButton
+import com.mangotv.app.ui.components.HeroRoundButton
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 
-private const val HERO_ROTATE_MILLIS = 9000L
+internal const val HERO_ROTATE_MILLIS = 9000L
 
-private val HeroTextShadow = Shadow(
+internal val HeroTextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.85f),
     offset = Offset(0f, 2f),
     blurRadius = 10f
@@ -130,8 +128,8 @@ fun HeroSection(
     onNavigateUpPastHero: () -> Unit = {},
     onNavigateDownFromHero: () -> Unit = {},
     savedIds: Set<String> = emptySet(),
-    // The colour of the title on show's artwork (null when it has none), for the soft light Home casts from the hero's lower edge onto the rows
-    onBackdropColor: (Color?) -> Unit = {}
+    // The picture of the title on show and of the one after it, for the light Home casts around the card
+    onShow: (picture: String?, next: String?) -> Unit = { _, _ -> }
 ) {
     if (items.isEmpty()) return
 
@@ -139,40 +137,11 @@ fun HeroSection(
     val current = items[index % items.size]
     val context = LocalContext.current
 
-    LaunchedEffect(current.backdropUrl) {
-        val url = current.backdropUrl
-        onBackdropColor(if (url == null) null else backdropWashColor(context, url))
-    }
+    LaunchedEffect(index, items) { onShow(current.backdropUrl, items[(index + 1) % items.size].backdropUrl) }
 
-    // Fetch every picture the hero will show now, in rotation order, so each slide appears instantly instead of
-    // loading as it arrives. Only warms Coil's caches; nothing is drawn from here.
-    LaunchedEffect(items) {
-        val imageLoader = context.imageLoader
-        val images = heroImages(items)
-        // Only the download is wanted from these (the slides ahead are decoded properly by the effect below), so each is decoded no bigger than the
-        // screen and kept out of the memory cache. With no size Coil decoded every one at its full original size, and the hero asks for the biggest size an
-        // addon has (a TMDB "original" is often 3840 x 2160, 16 MB decoded): about twenty of those at once filled the memory the rows need.
-        val screen = context.resources.displayMetrics
-        fun warm(image: HeroImage) = ImageRequest.Builder(context)
-            .data(image.url)
-            .size(screen.widthPixels, screen.heightPixels)
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .build()
-        // The first slides straight away; the rest after a pause, so on a cold boot they don't compete with the
-        // first slide and the poster rows for the same connection.
-        images.take(HERO_FIRST_IMAGES).forEach { image -> imageLoader.enqueue(warm(image)) }
-        delay(HERO_REST_DELAY_MS)
-        images.drop(HERO_FIRST_IMAGES).forEach { image -> imageLoader.enqueue(warm(image)) }
-    }
+    HeroPictures(items)
 
-    // Trailer lookups, once per title as its slide comes round: a key present means "looked up", whatever the answer
-    // (null = no trailer found). A looked-up title is never asked again while the hero is on screen.
-    val trailers = remember { mutableStateMapOf<String, String?>() }
-    LaunchedEffect(current.id) {
-        if (findTrailer != null && !trailers.containsKey(current.id)) {
-            trailers[current.id] = findTrailer(current)
-        }
-    }
+    val trailers = rememberHeroTrailers(current, findTrailer)
 
     // The remote is on the card (on one of its buttons): it is open, and stays on this title
     var open by remember { mutableStateOf(false) }
@@ -345,7 +314,7 @@ fun HeroSection(
             // hit that. focusUp below still points at navUpFocusRequester
             // as a harmless fallback in case this doesn't consume the event.
             Row(
-                modifier = Modifier.onPreviewKeyEvent { event ->
+                modifier = Modifier.sidewaysStaysInside().onPreviewKeyEvent { event ->
                     when {
                         // Consume BOTH the KeyDown and KeyUp phases of UP —
                         // leaving KeyUp unconsumed let it fall through to
@@ -375,59 +344,29 @@ fun HeroSection(
                     }
                 }
             ) {
-                // bringIntoViewOnFocus = false on all of them: the card is always fully in view while the remote is on it (Home sees to that)
-                MangoButton(
-                    text = "Play",
-                    icon = Icons.Filled.PlayArrow,
-                    onClick = { onPlay(current) },
-                    style = MangoButtonStyle.LIGHT,
-                    compact = true,
-                    focusRequester = playFocusRequester,
-                    focusUp = navUpFocusRequester,
-                    bringIntoViewOnFocus = false
-                )
+                HeroPlayButton(onClick = { onPlay(current) }, focusRequester = playFocusRequester, focusUp = navUpFocusRequester)
                 Spacer(Modifier.width(12.dp))
-                MangoButton(
-                    text = "More Info",
-                    icon = Icons.Filled.Info,
-                    onClick = { onMoreInfo(current) },
-                    style = MangoButtonStyle.GLASS,
-                    pill = true,
-                    compact = true,
-                    focusUp = navUpFocusRequester,
-                    bringIntoViewOnFocus = false
-                )
+                HeroRoundButton(icon = HeroIcons.Info, label = "More Info", onClick = { onMoreInfo(current) }, focusUp = navUpFocusRequester)
                 if (findTrailer != null) {
                     Spacer(Modifier.width(12.dp))
                     val trailerId = trailers[current.id]
                     val lookedUp = trailers.containsKey(current.id)
-                    // Dimmed (but still focusable, so the remote can land on it) until a trailer is found; pressing it
-                    // then says why nothing opened.
-                    MangoButton(
-                        text = "Trailer",
-                        icon = Icons.Filled.Theaters,
-                        onClick = {
-                            when {
-                                trailerId != null -> TrailerLauncher.launch(context, trailerId)
-                                !lookedUp -> Toast.makeText(context, "Looking for a trailer\u2026", Toast.LENGTH_SHORT).show()
-                                else -> Toast.makeText(context, "No trailer found for this title", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        style = MangoButtonStyle.GLASS,
-                        pill = true,
-                        compact = true,
-                        focusUp = navUpFocusRequester,
-                        bringIntoViewOnFocus = false,
-                        dimmed = trailerId == null
+                    // Dimmed (but the remote can still land on it) until a trailer is found; pressing it then says why nothing opened.
+                    HeroRoundButton(
+                        icon = HeroIcons.Trailer,
+                        label = "Trailer",
+                        onClick = { openTrailer(context, trailerId, lookedUp) },
+                        dimmed = trailerId == null,
+                        focusUp = navUpFocusRequester
                     )
                 }
                 Spacer(Modifier.width(12.dp))
                 val isSaved = current.id in savedIds
-                HeroIconButton(
-                    icon = if (isSaved) Icons.Filled.Check else Icons.Filled.Add,
-                    contentDescription = if (isSaved) "Remove from My List" else "Add to My List",
+                HeroRoundButton(
+                    icon = if (isSaved) HeroIcons.Added else HeroIcons.Add,
+                    label = "My List",
+                    name = if (isSaved) "Remove from My List" else "Add to My List",
                     onClick = { onAddToList(current) },
-                    compact = true,
                     focusUp = navUpFocusRequester
                 )
             }
@@ -436,9 +375,24 @@ fun HeroSection(
     }
 }
 
-/** One dot per hero title; the [selected] one is a longer, brighter pill. The change between them animates. */
+/** Left on the first of a row's buttons and right on its last one do nothing: the remote jumped to the top bar, the nearest thing on that side. */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun Modifier.sidewaysStaysInside(): Modifier = focusProperties {
+    exit = { direction -> if (direction == FocusDirection.Left || direction == FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+}.focusGroup()
+
+/** The Trailer button of the featured title: opens the trailer, or says why there is none to open. */
+internal fun openTrailer(context: android.content.Context, trailerId: String?, lookedUp: Boolean) {
+    when {
+        trailerId != null -> TrailerLauncher.launch(context, trailerId)
+        !lookedUp -> Toast.makeText(context, "Looking for a trailer\u2026", Toast.LENGTH_SHORT).show()
+        else -> Toast.makeText(context, "No trailer found for this title", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** One dot per hero title, [dot] across; the [selected] one is a longer, brighter pill. The change between them animates. */
 @Composable
-private fun HeroPageDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
+internal fun HeroPageDots(count: Int, selected: Int, modifier: Modifier = Modifier, dot: Dp = 6.dp, selectedWidth: Dp = 20.dp) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -447,13 +401,13 @@ private fun HeroPageDots(count: Int, selected: Int, modifier: Modifier = Modifie
         repeat(count) { dotIndex ->
             val isSelected = dotIndex == selected
             val width by animateDpAsState(
-                targetValue = if (isSelected) 20.dp else 6.dp,
+                targetValue = if (isSelected) selectedWidth else dot,
                 animationSpec = tween(durationMillis = MangoMotion.MediumMillis),
                 label = "heroDotWidth"
             )
             Box(
                 modifier = Modifier
-                    .size(width = width, height = 6.dp)
+                    .size(width = width, height = dot)
                     .clip(CircleShape)
                     .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.4f))
             )
@@ -466,7 +420,7 @@ private fun HeroPageDots(count: Int, selected: Int, modifier: Modifier = Modifie
  * 750 ms: the old curve (very fast start, very long tail) moved the pictures a long way in the first few frames, which on a Fire TV that drops a
  * few frames reads as a jolt; this one starts and ends softly and covers the same distance more evenly.
  */
-private fun heroSlideTransition(screenWidthPx: Int): ContentTransform {
+internal fun heroSlideTransition(screenWidthPx: Int): ContentTransform {
     val spec = tween<IntOffset>(durationMillis = HERO_SLIDE_MILLIS, easing = HeroSlideEasing)
     // `using` only exists inside the transition scope, so the size behaviour is passed to the constructor instead.
     return ContentTransform(
@@ -480,7 +434,7 @@ private const val HERO_SLIDE_MILLIS = 750
 private val HeroSlideEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 /** The one request both the warm-up and the slide use, so the picture is already decoded (same key) when the slide starts. */
-private fun heroBackdropRequest(context: android.content.Context, url: String?, widthPx: Int, heightPx: Int): ImageRequest =
+internal fun heroBackdropRequest(context: android.content.Context, url: String?, widthPx: Int, heightPx: Int): ImageRequest =
     ImageRequest.Builder(context)
         .data(url)
         .bitmapConfig(Bitmap.Config.RGB_565)
@@ -488,7 +442,7 @@ private fun heroBackdropRequest(context: android.content.Context, url: String?, 
         .build()
 
 @Composable
-private fun KenBurnsBackdrop(url: String?, zoom: Boolean, widthPx: Int, heightPx: Int, modifier: Modifier = Modifier) {
+internal fun KenBurnsBackdrop(url: String?, zoom: Boolean, widthPx: Int, heightPx: Int, modifier: Modifier = Modifier) {
     // The backdrop shows nothing until it loads (no placeholder), so zooming it before then is pointless and, now that Home can paint from
     // cache the instant the app opens, a per-frame transform competing with every other loading row image on a cold boot. It starts from 1x
     // each time a slide settles and zooms slowly over the slide's whole time on screen (it used to bounce back and forth forever, on both
@@ -529,3 +483,37 @@ private fun KenBurnsBackdrop(url: String?, zoom: Boolean, widthPx: Int, heightPx
 }
 
 private const val KEN_BURNS_END_SCALE = 1.06f
+
+/** Fetches every picture the featured titles will show now, in the order of their turns, so each appears at once instead of loading as it arrives. Only warms Coil's caches; nothing is drawn from here. */
+@Composable
+internal fun HeroPictures(items: List<Content>) {
+    val context = LocalContext.current
+    LaunchedEffect(items) {
+        val imageLoader = context.imageLoader
+        val images = heroImages(items)
+        // Only the download is wanted from these (the slides ahead are decoded properly by the effect below), so each is decoded no bigger than the
+        // screen and kept out of the memory cache. With no size Coil decoded every one at its full original size, and the hero asks for the biggest size an
+        // addon has (a TMDB "original" is often 3840 x 2160, 16 MB decoded): about twenty of those at once filled the memory the rows need.
+        val screen = context.resources.displayMetrics
+        fun warm(image: HeroImage) = ImageRequest.Builder(context)
+            .data(image.url)
+            .size(screen.widthPixels, screen.heightPixels)
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .build()
+        // The first slides straight away; the rest after a pause, so on a cold boot they don't compete with the
+        // first slide and the poster rows for the same connection.
+        images.take(HERO_FIRST_IMAGES).forEach { image -> imageLoader.enqueue(warm(image)) }
+        delay(HERO_REST_DELAY_MS)
+        images.drop(HERO_FIRST_IMAGES).forEach { image -> imageLoader.enqueue(warm(image)) }
+    }
+}
+
+/** Trailer lookups, once per title as its turn comes: a key present means "looked up", whatever the answer (null = no trailer found). A title is never asked for again while the hero is on screen. */
+@Composable
+internal fun rememberHeroTrailers(current: Content, findTrailer: (suspend (Content) -> String?)?): Map<String, String?> {
+    val trailers = remember { mutableStateMapOf<String, String?>() }
+    LaunchedEffect(current.id) {
+        if (findTrailer != null && !trailers.containsKey(current.id)) trailers[current.id] = findTrailer(current)
+    }
+    return trailers
+}

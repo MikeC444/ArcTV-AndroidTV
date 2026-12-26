@@ -144,6 +144,9 @@ fun StreamingTile(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    corner: Dp = 10.dp,
+    borderColor: Color = Color.White,
+    borderWidth: Dp = 3.dp,
     onFocusChanged: (Boolean) -> Unit = {}
 ) {
     val service = content.id.removePrefix("streaming:")
@@ -152,7 +155,6 @@ fun StreamingTile(
     var focused by remember { mutableStateOf(false) }
     val focus by animateFloatAsState(targetValue = if (focused) 1f else 0f, animationSpec = MangoMotion.focusTween, label = "tileFocus")
 
-    val corner = 10.dp
     val shape = RoundedCornerShape(corner)
     val glow = brand?.glow ?: Color.White.copy(alpha = 0.25f)
     val glowAlpha = if (brand != null) brand.rest + (brand.hover - brand.rest) * focus else 0.12f + 0.13f * focus
@@ -189,8 +191,8 @@ fun StreamingTile(
             focusedScale = 1.05f,
             focusedElevation = 12f,
             backgroundColor = brand?.bg ?: Color.Black,
-            borderColor = Color.White,
-            borderWidth = 3.dp,
+            borderColor = borderColor,
+            borderWidth = borderWidth,
             onFocusChanged = { isFocused -> focused = isFocused; onFocusChanged(isFocused) },
             bringIntoViewOnFocus = false
         ) {

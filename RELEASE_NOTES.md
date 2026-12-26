@@ -14,7 +14,8 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
-- A brand-new Home: one big featured card that opens up as you land on it, with your streaming services right underneath.
+- A brand-new Home: a big featured card glowing in the colours of its picture, with your streaming services right underneath.
+- Miss the classic look? Switch between Modern and Original any time in Settings, Layout.
 - Posters come alive: stop on one and it opens wide with its logo, rating and story.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.

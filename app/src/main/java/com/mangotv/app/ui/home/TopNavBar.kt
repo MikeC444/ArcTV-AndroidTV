@@ -65,7 +65,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.navigation.PROFILES_NAV_LABEL
+import com.mangotv.app.ui.home.original.OriginalNavContent
 import com.mangotv.app.ui.components.ArcLogo
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.profiles.ProfileAvatarTile
@@ -115,6 +117,8 @@ fun TopNavBar(
     // False while the page is scrolled down: the bar slides away, and slides back down when visible is true again or when focus is on it.
     visible: Boolean = true
 ) {
+    // Settings > Layout: the bar as it was before the modern look, on every page
+    val original = isOriginalLayout()
     // Someone browsing without an account sees "Sign In" where Settings would be (Settings needs an account).
     val context = LocalContext.current
     val guestGate = remember { (context.applicationContext as MangoTvApplication).container.guestGate }
@@ -136,7 +140,7 @@ fun TopNavBar(
 
     // Over the Home / Detail picture there is no dark band behind the bar any more ; on every other screen it is the page colour, which only matters when content scrolls up under it.
     val scrimAlpha by animateFloatAsState(
-        targetValue = if (transparentBackground) 0f else 1f,
+        targetValue = if (transparentBackground) 0f else if (original) 0.96f else 1f,
         animationSpec = tween(300),
         label = "navBarScrimAlpha"
     )
@@ -186,7 +190,7 @@ fun TopNavBar(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
                         0f to MangoBackground.copy(alpha = scrimAlpha),
-                        0.84f to MangoBackground.copy(alpha = scrimAlpha),
+                        (if (original) 0.7f else 0.84f) to MangoBackground.copy(alpha = scrimAlpha),
                         1f to Color.Transparent
                     )
                 )
@@ -199,11 +203,23 @@ fun TopNavBar(
             .padding(
                 start = MangoDimens.ScreenPaddingHorizontal,
                 end = MangoDimens.ScreenPaddingHorizontal,
-                top = 14.dp,
-                bottom = 18.dp
+                top = if (original) 8.dp else 14.dp,
+                bottom = if (original) 20.dp else 18.dp
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val selected = selectedLabel ?: MangoNavItems.getOrNull(selectedIndex)
+        if (original) {
+            OriginalNavContent(
+                labels = navItems,
+                selected = selected,
+                profile = activeProfile,
+                selectedItemFocusRequester = selectedItemFocusRequester,
+                focusDown = contentFocusRequester,
+                onItemClick = onItemClick
+            )
+            return@Row
+        }
         // The same on every page: who is watching at the left, the links in the middle of the screen (search first, as an icon) and the logo at the right.
         // The two side boxes share the spare width equally, which is what keeps the links centred. The logo is not focusable.
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -213,7 +229,7 @@ fun TopNavBar(
         }
         NavLinks(
             labels = navBarOrder(navItems),
-            selected = selectedLabel ?: MangoNavItems.getOrNull(selectedIndex),
+            selected = selected,
             selectedItemFocusRequester = selectedItemFocusRequester,
             focusDown = contentFocusRequester,
             onItemClick = onItemClick

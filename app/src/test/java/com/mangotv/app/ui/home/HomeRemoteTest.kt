@@ -31,6 +31,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mangotv.app.MangoTvApplication
+import com.mangotv.app.data.layout.LayoutChoice
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.ContentType
 import com.mangotv.app.data.model.Genre
@@ -38,11 +40,13 @@ import com.mangotv.app.data.model.HomeSection
 import com.mangotv.app.data.model.RowStyle
 import com.mangotv.app.data.model.WatchProgress
 import com.mangotv.app.data.provider.HomeRowPreferences
+import com.mangotv.app.ui.home.original.originalOrder
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoTvTheme
 import java.io.File
 import java.time.Duration
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -98,21 +102,27 @@ class HomeRemoteTest {
 
     private fun row(id: String, name: String, shift: Int) = HomeSection(id, name, (catalogue.drop(shift) + catalogue.take(shift)))
 
-    private fun showHome() {
+    private val layout get() = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as MangoTvApplication).container.layoutPreferencesRepository
+
+    @After fun backToModern() = layout.set(LayoutChoice.MODERN)
+
+    private fun showHome(original: Boolean = false, hero: List<Content> = catalogue, heroPending: Boolean = false, services: Int = 8) {
+        if (original) layout.set(LayoutChoice.ORIGINAL)
         // a TV has no touch screen: without this nothing takes the remote's focus
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         // the featured card changes title for ever: the clock only moves when it is told to
         rule.mainClock.autoAdvance = false
-        val tiles = streamingTilesSection(listOf("netflix", "disney", "prime", "max", "apple", "paramount", "hulu", "peacock"), HomeRowPreferences())!!
+        val tiles = streamingTilesSection(listOf("netflix", "disney", "prime", "max", "apple", "paramount", "hulu", "peacock").take(services), HomeRowPreferences())!!
         rule.setContent {
             val input = LocalInputModeManager.current
             LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
             if (input.inputMode == InputMode.Keyboard) MangoTvTheme {
                 Box(Modifier.fillMaxSize().background(MangoBackground)) {
                     HomeContent(
-                        state = HomeUiState.Success(catalogue, listOf(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2))),
+                        state = HomeUiState.Success(hero, listOf(tiles, watching, row("popular", "Popular Movies", 0), row("top", "Top Rated", 4), row("new", "New This Month", 2)).let { if (original) originalOrder(it) else it }, heroPending),
                         onNavigate = {}, onResume = {}, savedIds = emptySet(), onToggleMyList = {},
-                        trailers = HomeTrailers(null, autoplay = true, sound = true, find = { null })
+                        trailers = HomeTrailers(null, autoplay = true, sound = true, find = { if (it.id == "tt0816692") "zSWdZVtXT7E" else null }),
+                        original = original
                     )
                 }
             }
@@ -225,5 +235,104 @@ class HomeRemoteTest {
         showHome()
         assertTrue(shown(hasContentDescription("Netflix")))
         assertTrue(rule.onAllNodesWithText("Streaming services").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a round button opens to its name while the remote is on it`() {
+        showHome()
+        press(Key.DirectionDown)
+        val play = onFocused().getUnclippedBoundsInRoot()
+        press(Key.DirectionRight)
+        focusIsOn("More Info")
+        val open = onFocused().getUnclippedBoundsInRoot()
+        assertEquals(40f, (open.bottom - open.top).value, 1f)
+        assertTrue("open", (open.right - open.left) > 100.dp)
+        save("2b-info")
+        press(Key.DirectionRight)
+        focusIsOn("Trailer")
+        assertEquals("they all open to the same width", (open.right - open.left).value, onFocused().getUnclippedBoundsInRoot().let { (it.right - it.left).value }, 1f)
+        press(Key.DirectionRight)
+        focusIsOn("Add to My List")
+        save("2c-list")
+        press(Key.DirectionRight)
+        focusIsOn("Add to My List")
+        press(Key.DirectionLeft, 3)
+        focusIsOn("Play")
+        assertEquals("Play never moves", play.left.value, onFocused().getUnclippedBoundsInRoot().left.value, 0.5f)
+    }
+
+    @Test
+    fun `six tiles fit exactly, and the row stops on whole tiles`() {
+        showHome()
+        press(Key.DirectionDown, 2)
+        // the one with the remote on it is drawn 5% larger, half of that to the left
+        val sizes = HomeSizes(960.dp, 540.dp)
+        val step = sizes.tileWidth.value + 14f
+        fun left(name: String) = rule.onNode(hasContentDescription(name)).getUnclippedBoundsInRoot().left.value
+        fun focused() = onFocused().getUnclippedBoundsInRoot().left.value + sizes.tileWidth.value * 0.025f
+        val first = MangoDimens.ScreenPaddingHorizontal.value
+        val sixth = 960f - first - sizes.tileWidth.value
+        assertEquals(first, focused(), 1f)
+        press(Key.DirectionRight, 5)
+        focusIsOn("Paramount+")
+        assertEquals("the sixth ends at the page's margin", sixth, focused(), 1f)
+        val before = left("Disney+")
+        press(Key.DirectionRight)
+        focusIsOn("Hulu")
+        assertEquals("the seventh takes the sixth's place", sixth, focused(), 1f)
+        assertEquals(before - step, left("Disney+"), 1f)
+        save("3b-tiles-moved")
+    }
+
+    @Test
+    fun `while the featured title is still to come its place is kept, and the remote goes to the rows`() {
+        showHome(hero = emptyList(), heroPending = true)
+        focusIsOn("Home")
+        save("9-pending")
+        press(Key.DirectionDown)
+        focusIsOn("Netflix")
+        press(Key.DirectionUp)
+        focusIsOn("Home")
+    }
+
+    @Test
+    fun `without anything to feature the rows start under the bar`() {
+        showHome(hero = emptyList())
+        press(Key.DirectionDown)
+        settle() // (nothing else moves on this page, so the test's clock has to be told to go on once more)
+        focusIsOn("Netflix")
+        assertTrue(onFocused().getUnclippedBoundsInRoot().top < 100.dp)
+    }
+
+    @Test
+    fun `the original layout has its own picture, order and names, and the remote goes through it the same way`() {
+        showHome(original = true)
+        focusIsOn("Home")
+        save("o1-rest")
+        press(Key.DirectionDown)
+        focusIsOn("Play")
+        press(Key.DirectionRight)
+        focusIsOn("Trailer")
+        save("o2-buttons")
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        focusIsOn("Severance") // Continue Watching first
+        save("o3-continue")
+        press(Key.DirectionDown)
+        focusIsOn("Netflix")
+        rule.onNodeWithText("Netflix").assertExists() // with its name under it
+        save("o4-tiles")
+        press(Key.DirectionDown)
+        focusIsOn("Interstellar")
+        press(Key.DirectionRight, 2)
+        focusIsOn("The Dark Knight")
+        save("o5-row")
+        press(Key.DirectionUp, 3)
+        focusIsOn("Play")
+        press(Key.DirectionUp)
+        focusIsOn("Home")
+        press(Key.DirectionRight, 3)
+        focusIsOn("Search") // after TV Shows, as a word
+        rule.onNodeWithText("Search").assertExists()
     }
 }

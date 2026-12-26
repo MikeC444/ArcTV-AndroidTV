@@ -1,0 +1,198 @@
+package com.mangotv.app.ui.home.original
+
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mangotv.app.data.profile.Profile
+import com.mangotv.app.navigation.PROFILES_NAV_LABEL
+import com.mangotv.app.ui.components.ArcLogo
+import com.mangotv.app.ui.components.TvFocusSurface
+import com.mangotv.app.ui.profiles.ProfileAvatarTile
+import com.mangotv.app.ui.theme.ArcBlue
+import com.mangotv.app.ui.theme.ArcCyan
+import com.mangotv.app.ui.theme.ArcViolet
+import com.mangotv.app.ui.theme.MangoMotion
+import com.mangotv.app.ui.theme.TextPrimary
+import com.mangotv.app.ui.theme.TextSecondary
+
+// The frosted pill the links sit in, the profile chip beside it, and the wash behind the page you are on (same colours as the web app's top bar).
+private val NavPillColor = Color(0x94141417)
+private val NavPillBorder = Color(0x17FFFFFF)
+private val NavSelectedWash = Color(0x24FFFFFF)
+private val NavFocusWash = Color(0x17FFFFFF)
+
+/**
+ * What the top bar holds in the original layout (Settings > Layout): the logo at the left, the links in a dark pill in the middle and who is watching at the right.
+ * The bar itself (hiding, the remote's DOWN) is `TopNavBar`'s in both layouts.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RowScope.OriginalNavContent(
+    labels: List<String>,
+    selected: String?,
+    profile: Profile?,
+    selectedItemFocusRequester: FocusRequester?,
+    focusDown: FocusRequester?,
+    onItemClick: (String) -> Unit
+) {
+    // Logo at the left, the link pill in the middle of the screen and the profile chip at the right (the two side boxes share the spare
+    // width equally, which is what keeps the pill centred, as on the web app). The logo is not focusable, so it never has an outline.
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        ArcLogo()
+    }
+    // LazyRow rather than a plain Row: with enough nav items the fully laid-out width can exceed a real TV screen's, and a plain Row just
+    // clips the last item(s) instead of scrolling to them. It only scrolls once the items no longer fit; otherwise it is drawn at its
+    // natural size. The fast bring-into-view spec is the one every other horizontally-scrolling row uses, so a held D-pad doesn't stutter.
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.FastBringIntoViewSpec) {
+        LazyRow(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .clip(RoundedCornerShape(50))
+                .background(NavPillColor)
+                .border(1.dp, NavPillBorder, RoundedCornerShape(50)),
+            // The pill's own padding. Nothing in it scales on focus any more, so the focus ring is drawn inside each item and is never cut off.
+            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(labels) { label ->
+                val isSelected = label == selected
+                NavItem(
+                    label = label,
+                    selected = isSelected,
+                    onClick = { onItemClick(label) },
+                    focusRequester = if (isSelected) selectedItemFocusRequester else null,
+                    focusDown = focusDown
+                )
+            }
+        }
+    }
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        if (profile != null) {
+            ProfileNavButton(avatar = profile.avatar, name = profile.name, onClick = { onItemClick(PROFILES_NAV_LABEL) }, focusDown = focusDown)
+        }
+    }
+}
+
+/** The active profile's picture at the top right of the bar: pressing it opens "Who's watching?" (same place and behaviour as the web app). */
+@Composable
+private fun ProfileNavButton(avatar: String, name: String, onClick: () -> Unit, focusDown: FocusRequester?) {
+    TvFocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        backgroundColor = NavPillColor,
+        borderColor = TextPrimary,
+        focusedScale = 1f,
+        focusedElevation = 0f,
+        borderAnimationSpec = snap(),
+        focusDown = focusDown
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 3.dp, top = 3.dp, bottom = 3.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Small, like the labels beside it: the bar is not the place for a big picture.
+            ProfileAvatarTile(avatar = avatar, size = 28.dp, cornerRadius = 14.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = name,
+                color = TextPrimary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    focusDown: FocusRequester? = null
+) {
+    var focused by remember { mutableStateOf(false) }
+    TvFocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        // The page you are on is a filled pill with a small brand-gradient underline; a focused link gets a lighter wash and the white ring.
+        backgroundColor = if (selected) NavSelectedWash else if (focused) NavFocusWash else Color.Transparent,
+        // White rather than TvFocusSurface's default accent border -- scoped to just the nav bar via this explicit override, not a global
+        // FocusBorder change, so every other focusable element in the app keeps its usual focus color. The ring is the remote's focus cue.
+        borderColor = TextPrimary,
+        // No zoom: the link used to grow 8% on focus and the row clips anything outside it, which cut the ring off. With no zoom the ring
+        // always fits inside the pill. No shadow either (it read as a faint dark ring inside the white border).
+        focusedScale = 1f,
+        focusedElevation = 0f,
+        // Adjacent nav items are separate TvFocusSurfaces, each fading its own border independently -- snapping it instant gives a clean,
+        // immediate handoff instead of the outgoing fade-out and incoming fade-in overlapping.
+        borderAnimationSpec = snap(),
+        onFocusChanged = { focused = it },
+        bringIntoViewOnFocus = false,
+        focusRequester = focusRequester,
+        focusDown = focusDown
+    ) {
+        val underline = Brush.horizontalGradient(listOf(ArcCyan, ArcBlue, ArcViolet))
+        Text(
+            text = label,
+            color = if (focused || selected) TextPrimary else TextSecondary,
+            // Keyed on selected only, not focused: Bold glyphs measure wider than Medium ones, so keying on focus reflowed every item after
+            // the focused one on every D-pad step, reading as the whole bar twitching. Color and the ring are enough to show focus.
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .drawBehind {
+                    if (selected) {
+                        val barHeight = 2.dp.toPx()
+                        drawRoundRect(
+                            brush = underline,
+                            topLeft = Offset(size.width * 0.28f, size.height - barHeight - 4.dp.toPx()),
+                            size = Size(size.width * 0.44f, barHeight),
+                            cornerRadius = CornerRadius(barHeight / 2f)
+                        )
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
+}

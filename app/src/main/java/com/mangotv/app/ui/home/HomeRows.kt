@@ -90,7 +90,6 @@ import com.mangotv.app.ui.components.LocalCardActionsMenu
 import com.mangotv.app.ui.components.StreamingTile
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.components.rememberOpaqueImageRequest
-import com.mangotv.app.ui.theme.EdgeSafeBringIntoView
 import com.mangotv.app.ui.theme.MangoDimens
 import com.mangotv.app.ui.theme.MangoMotion
 import com.mangotv.app.ui.theme.MangoSurface
@@ -122,7 +121,10 @@ private val PanelGap = 14.dp
 private val PanelShape = RoundedCornerShape(10.dp)
 private val PanelInfoHeight = 90.dp
 private const val POSTERS_ACROSS = 5.6f
-private const val TILES_ACROSS = 6.4f
+private const val TILES_ACROSS = 6
+
+/** The row of tiles ends this far past its first and last one: room for a focused tile, and less than the gap, so nothing of the next one shows. */
+private val TileEdge = 12.dp
 private val PanelEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val ChipColor = Color(0xDB08080A)
 private val PanelTextShadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 2f), 8f)
@@ -133,7 +135,7 @@ data class HomeSizes(val rowWidth: Dp, val screenHeight: Dp) {
     val panelWidth = ((inner - PanelGap * (POSTERS_ACROSS - 1f)) / POSTERS_ACROSS).coerceAtLeast(1.dp)
     val panelHeight = panelWidth * 1.5f
     val openWidth = minOf(inner, panelHeight * 16f / 9f)
-    val tileWidth = ((inner - PanelGap * TILES_ACROSS.toInt()) / TILES_ACROSS).coerceAtLeast(1.dp)
+    val tileWidth = ((inner - PanelGap * (TILES_ACROSS - 1)) / TILES_ACROSS).coerceAtLeast(1.dp)
     val tileHeight = tileWidth * 0.58f
 
     /** The featured card: as tall as leaves the streaming tiles showing at the bottom of the screen, logos and all. */
@@ -185,13 +187,14 @@ private fun Modifier.enterAt(index: Int, requester: FocusRequester, listState: L
 }.focusGroup()
 
 /** UP on the first row goes back to the featured card. Both halves of the key press are taken, so Compose's own focus move never runs as well. */
-private fun Modifier.upLeaves(onUp: (() -> Unit)?): Modifier = if (onUp == null) this else onPreviewKeyEvent { event ->
+internal fun Modifier.upLeaves(onUp: (() -> Unit)?): Modifier = if (onUp == null) this else onPreviewKeyEvent { event ->
     if (event.key != Key.DirectionUp) return@onPreviewKeyEvent false
     if (event.type == KeyEventType.KeyDown) onUp()
     true
 }
 
-/** The streaming services under the featured card: a strip of tiles, about six and a half across, with no heading and no captions (the logos say it). */
+/** The streaming services under the featured card: a strip of tiles, exactly six across, with no heading and no captions (the logos say it). It always stops on whole tiles. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeTilesRow(
     section: HomeSection,
@@ -207,14 +210,20 @@ fun HomeTilesRow(
 ) {
     var last by rememberSaveable { mutableIntStateOf(0) }
     val lastRequester = remember { FocusRequester() }
-    EdgeSafeBringIntoView {
+    // The tile at the left. It only changes when the remote goes past either end, so the row always rests on whole tiles, however fast the remote moves
+    var first by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(first, listState) {
+        if (listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.offset != 0) listState.glideToStart(first)
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MangoMotion.DisabledBringIntoViewSpec) {
         LazyRow(
             state = listState,
             modifier = modifier
+                .padding(horizontal = MangoDimens.ScreenPaddingHorizontal - TileEdge)
                 .onFocusChanged { onFocusChanged(it.hasFocus) }
                 .upLeaves(onNavigateUpPastRow)
                 .enterAt(last, lastRequester, listState),
-            contentPadding = PaddingValues(horizontal = MangoDimens.ScreenPaddingHorizontal),
+            contentPadding = PaddingValues(horizontal = TileEdge),
             horizontalArrangement = Arrangement.spacedBy(PanelGap)
         ) {
             itemsIndexed(section.items, key = { _, tile -> tile.id }) { index, tile ->
@@ -229,6 +238,7 @@ fun HomeTilesRow(
                     onFocusChanged = { has ->
                         if (has) {
                             last = index
+                            first = first.coerceIn(index - TILES_ACROSS + 1, index)
                             onItemFocusChanged(index)
                         }
                     }

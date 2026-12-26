@@ -6521,3 +6521,25 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** on the first launch after this update "Picked for you" can appear a few seconds later than before, as nothing is kept yet. How long the lists take on a Fire TV Stick's own Wi-Fi is unmeasured.
 
 **Issues fixed:** on a movie's page, RIGHT on the last cast member with no row beside it jumped up to the top bar; it now stays.
+
+## Post-Milestone-202 -- TV: Home finished like the web app's, and a Modern / Original layout switch
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Second group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: round buttons, the light around the featured card, six tiles, the featured title sooner, the Layout setting). The owner asked to keep the switch between the new and the old look.
+
+**Changes:**
+- Settings, Layout (new, under "Appearance"): two cards with a small drawing of Home. `LayoutPreferencesRepository` keeps the choice on this device, not in the account; Modern is the default and a change shows at once. `isOriginalLayout()` is what a page asks.
+- Original is Home and the top bar as released in 0.7.1 (`ui/home/original`): the full-width picture, Continue Watching first, posters and tiles with names, the bar that slides away. The bar changes on every page; the other pages are the same in both until they get a modern version. How the remote moves through Home is one code for both (`HomeContent(original = ...)`). Nothing plays by itself in Original, no web view is made for it, and its two trailer switches are hidden.
+- The featured card's buttons (`HeroButtons.kt`): Play, then round More Info, Trailer and My List buttons that turn white and open to their name when the remote is on them.
+- `AmbientLight.kt` replaces the one-colour wash in Modern: a 64 by 40 picture made once from the smallest copy of the artwork, off the main thread, softened there and then only stretched, so there is no live blur. The next title's is made ahead; two are cross-faded. Scrolling only moves and fades the layer.
+- Streaming tiles: exactly six across, and the row always rests on whole tiles.
+- Featured titles (`HeroTitles.kt`): chosen as soon as three titles with a wide picture are in, added to as other addons answer, never replaced on the screen. Until then a grey block keeps the card's place.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite (496 tests, 8 skipped, none failed). New: `HeroTitlesTest`, `AmbientLightTest`, `LayoutSettingsTest` (the real page and switches, with remote keys), and in `HomeRemoteTest` the round buttons, the tiles, Home without a featured title and a walk through the original Home. Pictures are desktop renders. Not measured: how smooth the light, the opening buttons and the trailers are on a Fire TV Stick.
+
+**Issues discovered:** none open.
+
+**Issues fixed:**
+- On a first start without a saved Home, the featured titles could be settled on before any row had arrived; the featured card then stayed away until the next start.
+- RIGHT on the featured title's last button jumped up to the top bar; it now stays.
