@@ -393,7 +393,7 @@ class PlayerBarTest {
         save("players")
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        assertEquals("VLC", pressed.removeLast())
+        assertEquals("VLC", pressed.removeAt(pressed.lastIndex))
         back()
         focusIsOn("Choose player")
         press(Key.DirectionUp)
