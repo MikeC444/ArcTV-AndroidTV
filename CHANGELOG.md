@@ -6671,7 +6671,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** On main, except ArcTV's symbol gone from Home's card, which is on a branch. Built and unit-tested.
+**Status:** On main. Built and unit-tested.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
@@ -6692,7 +6692,7 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-210 -- TV: a film's trailer plays in the picture on its page
 
-**Status:** On main, except that YouTube's buttons no longer show on a trailer that came along from Home, which is on a branch. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
+**Status:** On main. The owner saw none on the page at first, so a slow start is now waited for. Built and unit-tested. Not seen playing there yet; Home's trailers play on the owner's emulator.
 
 **Context:** The owner reported that trailers do not work on a film's page. They were left out there on purpose (Post-Milestone-201 to 208) until Home's were known to play.
 
