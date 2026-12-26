@@ -50,13 +50,8 @@ import com.mangotv.app.data.recommend.summarizeRecommendations
 import com.mangotv.app.ui.components.ClickSound
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.components.rememberOpaqueImageRequest
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
-import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
 
 /** Cinemeta ids are IMDb ids, whose posters live at Metahub: a fallback for ratings made before the poster was kept. */
@@ -76,7 +71,7 @@ fun ColumnScope.RecommendationsSettingsContent(contentFocusRequester: FocusReque
     val plus by container.plusRepository.status.collectAsStateWithLifecycle()
     if (!plus.active) {
         Column(Modifier.weight(1f)) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = TextTertiary)
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = SettingsLook.text3)
             Spacer(Modifier.height(8.dp))
             Text("Recommendations are only for Arc TV Plus.", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
         }
@@ -122,7 +117,7 @@ internal fun RecommendationsPanel(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "lead") {
-            Text("See what shapes your Picked for you row, and fine-tune what you see.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("See what shapes your Picked for you row, and fine-tune what you see.", color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         }
 
         item(key = "tabs") {
@@ -137,12 +132,12 @@ internal fun RecommendationsPanel(
                 Text(
                     text = if (tab == RatingTab.LIKED) "Nothing liked yet. Press Like on any movie or show and it shows up here."
                     else "Nothing marked Not for me yet. Those titles, and ones like them, are left out of your picks.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodyMedium
                 )
             } else {
                 Column {
-                    Text("Press OK on a title to remove its rating.", color = TextTertiary, style = MaterialTheme.typography.labelMedium)
+                    Text("Press OK on a title to remove its rating.", color = SettingsLook.text3, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
                         itemsIndexed(shown, key = { _, e -> e.key }) { index, (id, entry) ->
@@ -181,11 +176,11 @@ internal fun RecommendationsPanel(
                 )
                 ReadBlock(sidebarFocusRequester) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Points are how much each title counts toward your taste. They are not a score.", color = TextTertiary, style = MaterialTheme.typography.labelMedium)
+                    Text("Points are how much each title counts toward your taste. They are not a score.", color = SettingsLook.text3, style = MaterialTheme.typography.labelMedium)
                     if (summary.overLimit) {
                         Text(
                             "Only your ${RecommendConfig.INTERACTION_DETAIL_FETCH_LIMIT} strongest ratings and saves are used for your picks right now.",
-                            color = TextTertiary,
+                            color = SettingsLook.text3,
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -193,7 +188,7 @@ internal fun RecommendationsPanel(
                         Text(
                             "Not enough yet: your picks start once you have at least ${RecommendConfig.MIN_INTERACTIONS_FOR_PERSONALISATION} titles you like, finished, saved or marked " +
                                 "Not for me, and at least one of them liked, finished or saved. Until then Home shows popular titles.",
-                            color = TextTertiary,
+                            color = SettingsLook.text3,
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -219,7 +214,7 @@ internal fun RecommendationsPanel(
                 ReadBlock(sidebarFocusRequester) {
                 Text(
                     "Clears every Like and Not for me on this profile ($total now). Your picks still use your My List and finished titles, and a title you removed from the row stays out for ${RecommendConfig.PICKED_DISMISS_DAYS} days.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodySmall
                 )
                 }
@@ -245,14 +240,14 @@ private fun RecsPill(label: String, selected: Boolean, onClick: () -> Unit, focu
         onClick = onClick,
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.04f,
-        backgroundColor = if (selected) MangoSurfaceHigh else MangoSurface,
+        backgroundColor = if (selected) SettingsLook.surfaceHigh else SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusLeft = focusLeft
     ) {
         Text(
             text = label,
-            color = if (selected) ArcAccent else TextPrimary,
+            color = if (selected) SettingsLook.accent else TextPrimary,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
@@ -268,7 +263,7 @@ private fun RatedPoster(id: String, entry: FeedbackEntry, posterUrl: String?, li
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
             shape = RoundedCornerShape(10.dp),
             focusedScale = 1.06f,
-            backgroundColor = MangoSurface,
+            backgroundColor = SettingsLook.surface,
             borderColor = TextPrimary,
             focusLeft = focusLeft
         ) {
@@ -281,15 +276,15 @@ private fun RatedPoster(id: String, entry: FeedbackEntry, posterUrl: String?, li
                         modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
                     )
                 } else {
-                    Text(entry.title.take(1).uppercase(), color = TextTertiary, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.align(Alignment.Center))
+                    Text(entry.title.take(1).uppercase(), color = SettingsLook.text3, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.align(Alignment.Center))
                 }
                 Box(
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(ArcAccent).padding(4.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(SettingsLook.accent).padding(4.dp)
                 ) {
                     Icon(
                         imageVector = if (liked) Icons.Filled.ThumbUp else Icons.Filled.ThumbDown,
                         contentDescription = null,
-                        tint = MangoSurface,
+                        tint = SettingsLook.surface,
                         modifier = Modifier.width(14.dp).height(14.dp)
                     )
                 }
@@ -305,7 +300,7 @@ private fun ShapeLine(sidebarFocusRequester: FocusRequester, title: String, deta
     ReadBlock(sidebarFocusRequester) {
     Column {
         Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        Text(detail, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        Text(detail, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
     }
     }
 }
@@ -314,10 +309,10 @@ private fun ShapeLine(sidebarFocusRequester: FocusRequester, title: String, deta
 private fun HowStep(sidebarFocusRequester: FocusRequester, number: String, title: String, detail: String) {
     ReadBlock(sidebarFocusRequester) {
     Row(verticalAlignment = Alignment.Top) {
-        Text("$number.", color = ArcAccent, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+        Text("$number.", color = SettingsLook.accent, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
         Column {
             Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            Text(detail, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(detail, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         }
     }
     }
@@ -332,7 +327,7 @@ private fun ReadBlock(sidebarFocusRequester: FocusRequester, content: @Composabl
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.01f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusLeft = sidebarFocusRequester
     ) {

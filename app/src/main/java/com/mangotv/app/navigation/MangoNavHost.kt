@@ -37,10 +37,9 @@ import com.mangotv.app.data.profile.needsProfilePicker
 import com.mangotv.app.data.profile.visibleProfiles
 import com.mangotv.app.ui.profiles.ProfilesScreen
 import com.mangotv.app.ui.auth.AuthGateScreen
-import com.mangotv.app.ui.auth.AuthMethodScreen
-import com.mangotv.app.ui.auth.AuthStartScreen
 import com.mangotv.app.ui.auth.GateDestination
-import com.mangotv.app.ui.auth.PasswordSignInScreen
+import com.mangotv.app.ui.auth.SignInScreen
+import com.mangotv.app.ui.auth.wallPosters
 import com.mangotv.app.ui.auth.QrSignInScreen
 import com.mangotv.app.ui.browse.MoviesScreen
 import com.mangotv.app.ui.browse.AnimeScreen
@@ -50,6 +49,7 @@ import com.mangotv.app.ui.detail.DetailScreen
 import com.mangotv.app.ui.search.SearchScreen
 import com.mangotv.app.ui.mylist.MyListScreen
 import com.mangotv.app.ui.home.HomeScreen
+import com.mangotv.app.ui.home.HomeUiState
 import com.mangotv.app.ui.home.HomeViewModel
 import com.mangotv.app.ui.player.PlayerScreen
 import com.mangotv.app.ui.settings.AddAddonScreen
@@ -322,28 +322,19 @@ fun MangoNavHost() {
                     } else {
                         null
                     }
-                    AuthStartScreen(
-                        onSignIn = { navController.navigate(MangoRoutes.authMethod("login")) },
-                        onCreateAccount = { navController.navigate(MangoRoutes.authMethod("register")) },
+                    SignInScreen(
+                        posters = signInPosters(homeViewModel),
+                        onUsePhone = { register -> navController.navigate(MangoRoutes.authQr(if (register) "register" else "login")) },
+                        onAuthenticated = { finishSignIn() },
                         onBrowseAsGuest = browseAsGuest
-                    )
-                }
-                composable(MangoRoutes.AUTH_METHOD_PATTERN) { backStackEntry ->
-                    val intent = backStackEntry.arguments?.getString("intent") ?: "login"
-                    AuthMethodScreen(
-                        intent = intent,
-                        onScanQr = { navController.navigate(MangoRoutes.authQr(intent)) },
-                        onUseRemote = { navController.navigate(MangoRoutes.authPassword(intent)) }
                     )
                 }
                 composable(MangoRoutes.AUTH_QR_PATTERN) {
                     QrSignInScreen(
-                        onAuthenticated = { finishSignIn() }
-                    )
-                }
-                composable(MangoRoutes.AUTH_PASSWORD_PATTERN) {
-                    PasswordSignInScreen(
-                        onAuthenticated = { finishSignIn() }
+                        posters = signInPosters(homeViewModel),
+                        onAuthenticated = { finishSignIn() },
+                        // to that page by name, so that pressing it twice does not leave signing in altogether
+                        onUseEmail = { navController.popBackStack(MangoRoutes.AUTH_START, inclusive = false) }
                     )
                 }
                 composable(MangoRoutes.HOME) {
@@ -524,4 +515,11 @@ fun MangoNavHost() {
         )
         } // Box
     }
+}
+
+/** The posters behind the sign-in pages: the ones Home has right now. */
+@Composable
+private fun signInPosters(home: HomeViewModel): List<String> {
+    val state by home.uiState.collectAsStateWithLifecycle()
+    return wallPosters((state as? HomeUiState.Success)?.sections)
 }

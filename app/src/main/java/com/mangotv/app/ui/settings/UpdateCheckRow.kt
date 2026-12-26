@@ -23,11 +23,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangotv.app.BuildConfig
+import com.mangotv.app.ui.components.LocalModernLook
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
+import androidx.compose.ui.graphics.Color
 import com.mangotv.app.ui.theme.ArcWarn
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
 import com.mangotv.app.ui.update.ManualUpdateCheck
 import com.mangotv.app.ui.update.UpdateViewModel
 
@@ -43,21 +43,22 @@ fun ColumnScope.UpdatesSettingsContent(viewModel: UpdateViewModel, contentFocusR
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             focusedScale = 1.02f,
+            backgroundColor = if (LocalModernLook.current) SettingsLook.surface else Color.Transparent,
             borderColor = TextPrimary,
             focusRequester = contentFocusRequester,
             focusLeft = sidebarFocusRequester
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = Icons.Filled.SystemUpdate, contentDescription = null, tint = ArcAccent, modifier = Modifier.size(22.dp))
+                Icon(imageVector = Icons.Filled.SystemUpdate, contentDescription = null, tint = SettingsLook.accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(text = "Check for updates", color = TextPrimary, style = MaterialTheme.typography.titleSmall)
             }
         }
         val (text, color) = when (val c = check) {
-            ManualUpdateCheck.Idle -> null to TextSecondary
-            ManualUpdateCheck.Checking -> "Checking…" to TextSecondary
-            ManualUpdateCheck.UpToDate -> "You're on the latest version." to ArcAccent
-            is ManualUpdateCheck.Available -> "${c.tag} is available." to ArcAccent
+            ManualUpdateCheck.Idle -> null to SettingsLook.text2
+            ManualUpdateCheck.Checking -> "Checking…" to SettingsLook.text2
+            ManualUpdateCheck.UpToDate -> "You're on the latest version." to SettingsLook.accent
+            is ManualUpdateCheck.Available -> "${c.tag} is available." to SettingsLook.accent
             ManualUpdateCheck.Failed -> "Couldn't check. Check your connection." to ArcWarn
         }
         if (text != null) {

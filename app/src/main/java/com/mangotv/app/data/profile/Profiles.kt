@@ -35,26 +35,26 @@ const val PIN_LENGTH = 4
 
 fun isValidPin(pin: String): Boolean = pin.length == PIN_LENGTH && pin.all { it in '0'..'9' }
 
-/** A preset avatar: an illustrated picture ([res], app/src/main/res/drawable-nodpi/avatar_<id>.webp). The ids are what is stored and what the web app also uses. */
-data class Avatar(val id: String, val label: String, @DrawableRes val res: Int)
+/** A preset avatar: an illustrated picture ([res], app/src/main/res/drawable-nodpi/avatar_<id>.webp) and the colour behind the figure in it ([tone], 0xAARRGGBB). The ids are what is stored and what the web app also uses. */
+data class Avatar(val id: String, val label: String, @DrawableRes val res: Int, val tone: Long)
 
 val AVATARS: List<Avatar> = listOf(
-    Avatar("fox", "Fox", R.drawable.avatar_fox),
-    Avatar("cat", "Cat", R.drawable.avatar_cat),
-    Avatar("dog", "Dog", R.drawable.avatar_dog),
-    Avatar("panda", "Panda", R.drawable.avatar_panda),
-    Avatar("frog", "Frog", R.drawable.avatar_frog),
-    Avatar("owl", "Owl", R.drawable.avatar_owl),
-    Avatar("ghost", "Ghost", R.drawable.avatar_ghost),
-    Avatar("robot", "Robot", R.drawable.avatar_robot),
-    Avatar("alien", "Alien", R.drawable.avatar_alien),
-    Avatar("astronaut", "Astronaut", R.drawable.avatar_astronaut),
-    Avatar("raccoon", "Raccoon", R.drawable.avatar_raccoon),
-    Avatar("penguin", "Penguin", R.drawable.avatar_penguin),
-    Avatar("octopus", "Octopus", R.drawable.avatar_octopus),
-    Avatar("dragon", "Dragon", R.drawable.avatar_dragon),
-    Avatar("retro-tv", "Retro TV", R.drawable.avatar_retro_tv),
-    Avatar("lion", "Lion", R.drawable.avatar_lion)
+    Avatar("fox", "Fox", R.drawable.avatar_fox, 0xFF055CDC),
+    Avatar("cat", "Cat", R.drawable.avatar_cat, 0xFF6B31C5),
+    Avatar("dog", "Dog", R.drawable.avatar_dog, 0xFFFBB607),
+    Avatar("panda", "Panda", R.drawable.avatar_panda, 0xFF8D3FE8),
+    Avatar("frog", "Frog", R.drawable.avatar_frog, 0xFFFEBC04),
+    Avatar("owl", "Owl", R.drawable.avatar_owl, 0xFF5118A4),
+    Avatar("ghost", "Ghost", R.drawable.avatar_ghost, 0xFF681DD6),
+    Avatar("robot", "Robot", R.drawable.avatar_robot, 0xFFFEC412),
+    Avatar("alien", "Alien", R.drawable.avatar_alien, 0xFFFA8223),
+    Avatar("astronaut", "Astronaut", R.drawable.avatar_astronaut, 0xFF5C1AEC),
+    Avatar("raccoon", "Raccoon", R.drawable.avatar_raccoon, 0xFF7725F6),
+    Avatar("penguin", "Penguin", R.drawable.avatar_penguin, 0xFF1873F4),
+    Avatar("octopus", "Octopus", R.drawable.avatar_octopus, 0xFF08BDC2),
+    Avatar("dragon", "Dragon", R.drawable.avatar_dragon, 0xFF6924EE),
+    Avatar("retro-tv", "Retro TV", R.drawable.avatar_retro_tv, 0xFF711CFC),
+    Avatar("lion", "Lion", R.drawable.avatar_lion, 0xFF0D59D3)
 )
 
 /** Ids from the old colour-tile set that profiles may still carry, drawn as the nearest new picture. */

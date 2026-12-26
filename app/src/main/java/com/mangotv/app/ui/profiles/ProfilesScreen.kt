@@ -73,7 +73,9 @@ import com.mangotv.app.data.profile.PinChange
 import com.mangotv.app.data.profile.Profile
 import com.mangotv.app.data.profile.ProfileException
 import com.mangotv.app.ui.components.ArcLogo
+import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.ui.components.MangoButton
+import com.mangotv.app.ui.components.PageWindow
 import com.mangotv.app.ui.components.MangoButtonStyle
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.theme.ArcAccent
@@ -136,6 +138,7 @@ fun ProfilesScreen(
 
     fun openProfile(profile: Profile, pin: String?) {
         error = null
+        pinError = null // so the same message a second time still empties the boxes
         viewModel.open(
             profile = profile,
             pin = pin,
@@ -152,7 +155,32 @@ fun ProfilesScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MangoBackground)) {
+    fun pick(profile: Profile) = when {
+        managing -> editing = EditTarget.Existing(profile)
+        profile.hasPin -> {
+            pinError = null
+            asking = profile
+        }
+        else -> openProfile(profile, null)
+    }
+
+    val modern = !isOriginalLayout()
+    if (modern) ProfilesPage(
+        state = state,
+        managing = managing,
+        error = error,
+        canGoBack = canGoBack,
+        windowOpen = asking != null || editing != null || showPlusAsk,
+        onProfile = ::pick,
+        onAdd = when {
+            state.supported && state.plus && state.profiles.size < state.limit -> ({ editing = EditTarget.New })
+            state.ready && state.supported && !state.plus -> ({ showPlusAsk = true })
+            else -> null
+        },
+        onManage = { managing = !managing },
+        onSwitchAccount = { viewModel.signOut(onSignOut) },
+        onBack = onBack
+    ) else Box(modifier = Modifier.fillMaxSize().background(MangoBackground)) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = MangoDimens.ScreenPaddingHorizontal, vertical = 20.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ArcLogo()
@@ -197,16 +225,7 @@ fun ProfilesScreen(
                             current = profile.id == state.activeId,
                             managing = managing,
                             focusRequester = if (index == 0) firstTile else null,
-                            onClick = {
-                                when {
-                                    managing -> editing = EditTarget.Existing(profile)
-                                    profile.hasPin -> {
-                                        pinError = null
-                                        asking = profile
-                                    }
-                                    else -> openProfile(profile, null)
-                                }
-                            }
+                            onClick = { pick(profile) }
                         )
                     }
                     if (state.supported && state.plus && state.profiles.size < state.limit) {
@@ -270,8 +289,15 @@ fun ProfilesScreen(
         )
     }
     asking?.let { profile ->
-        FullScreenDialog(onDismiss = { asking = null; pinError = null }) {
-            PinPad(
+        FullScreenDialog(modern, onDismiss = { asking = null; pinError = null }) {
+            if (modern) PinWindow(
+                avatar = profile.avatar,
+                title = "Enter PIN for ${profile.name}",
+                message = pinError,
+                resetKey = pinError,
+                onComplete = { pin -> openProfile(profile, pin) },
+                onCancel = { asking = null; pinError = null }
+            ) else PinPad(
                 title = "Enter PIN for ${profile.name}",
                 message = pinError,
                 resetKey = pinError,
@@ -281,8 +307,8 @@ fun ProfilesScreen(
         }
     }
     editing?.let { target ->
-        FullScreenDialog(onDismiss = { editing = null }) {
-            ProfileEditor(target = target, viewModel = viewModel, onClose = { editing = null })
+        FullScreenDialog(modern, onDismiss = { editing = null }) {
+            ProfileEditor(modern, target = target, viewModel = viewModel, onClose = { editing = null })
         }
     }
 }
@@ -342,7 +368,8 @@ private fun AddTile(onClick: () -> Unit, focusRequester: FocusRequester? = null)
 }
 
 @Composable
-private fun FullScreenDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun FullScreenDialog(modern: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    if (modern) return PageWindow(onDismiss, content = content)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(modifier = Modifier.fillMaxSize().background(Color(0xE608080A)), contentAlignment = Alignment.Center) {
             Column(
@@ -371,7 +398,7 @@ private sealed interface EditorStep {
 private enum class PendingAction { SAVE, REMOVE }
 
 @Composable
-private fun ProfileEditor(target: EditTarget, viewModel: ProfilesViewModel, onClose: () -> Unit) {
+private fun ProfileEditor(modern: Boolean, target: EditTarget, viewModel: ProfilesViewModel, onClose: () -> Unit) {
     val existing = (target as? EditTarget.Existing)?.profile
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
@@ -397,7 +424,10 @@ private fun ProfileEditor(target: EditTarget, viewModel: ProfilesViewModel, onCl
         PinChange.Keep -> locked
     }
 
-    LaunchedEffect(step) { if (step == EditorStep.Form && existing == null) runCatching { nameFocus.requestFocus() } }
+    // The modern window's form starts on the name, and on the PIN's button after a PIN was asked for or chosen.
+    var formStart by remember { mutableStateOf(FormStart.NAME) }
+    LaunchedEffect(step) { if (step != EditorStep.Form) formStart = FormStart.PIN }
+    LaunchedEffect(step) { if (!modern && step == EditorStep.Form && existing == null) runCatching { nameFocus.requestFocus() } }
 
     fun finish(result: ProfileResult) {
         when (result) {
@@ -414,6 +444,7 @@ private fun ProfileEditor(target: EditTarget, viewModel: ProfilesViewModel, onCl
     }
 
     fun perform(action: PendingAction, currentPin: String?) {
+        pinMessage = null // so the same message a second time still empties the boxes
         when (action) {
             PendingAction.REMOVE -> viewModel.remove(requireNotNull(existing), currentPin, ::finish)
             PendingAction.SAVE -> if (existing == null) {
@@ -438,8 +469,22 @@ private fun ProfileEditor(target: EditTarget, viewModel: ProfilesViewModel, onCl
         }
     }
 
+    @Composable
+    fun AskPin(title: String, resetKey: Any?, onComplete: (String) -> Unit) {
+        val onCancel = { step = EditorStep.Form }
+        if (modern) PinWindow(avatar, title, pinMessage, resetKey, onComplete, onCancel) else PinPad(title, pinMessage, resetKey, onComplete, onCancel)
+    }
+
     when (val current = step) {
-        EditorStep.Form -> Column(modifier = Modifier.width(620.dp).heightIn(max = maxFormHeight), horizontalAlignment = Alignment.Start) {
+        EditorStep.Form -> if (modern) ProfileForm(
+            existing = existing,
+            name = name, onName = { name = it },
+            avatar = avatar, onAvatar = { avatar = it },
+            kind = kind, onKind = { kind = it },
+            willHavePin = willHavePin, onSetPin = { pinMessage = null; step = EditorStep.NewPin }, onRemovePin = { pin = PinChange.Remove },
+            error = error, busy = busy, start = formStart,
+            onSave = { request(PendingAction.SAVE) }, onRemove = { request(PendingAction.REMOVE) }, onClose = onClose
+        ) else Column(modifier = Modifier.width(620.dp).heightIn(max = maxFormHeight), horizontalAlignment = Alignment.Start) {
             Text(text = if (existing == null) "Add profile" else "Edit ${existing.name}", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.Start) {
@@ -538,36 +583,21 @@ private fun ProfileEditor(target: EditTarget, viewModel: ProfilesViewModel, onCl
             }
             if (busy) Text("Working…", color = TextSecondary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
         }
-        is EditorStep.CurrentPin -> PinPad(
-            title = "Enter the current PIN for ${existing?.name.orEmpty()}",
-            message = pinMessage,
-            resetKey = pinMessage,
-            onComplete = { entered -> perform(current.then, entered) },
-            onCancel = { step = EditorStep.Form }
-        )
-        EditorStep.NewPin -> PinPad(
-            title = "Choose a $PIN_LENGTH-digit PIN",
-            message = pinMessage,
-            resetKey = step,
-            onComplete = { first -> pinMessage = null; step = EditorStep.ConfirmPin(first) },
-            onCancel = { step = EditorStep.Form }
-        )
-        is EditorStep.ConfirmPin -> PinPad(
-            title = "Enter it again",
-            message = pinMessage,
-            resetKey = pinMessage ?: current,
-            onComplete = { again ->
-                if (again == current.first) {
-                    pin = PinChange.Set(again)
-                    pinMessage = null
-                    step = EditorStep.Form
-                } else {
-                    pinMessage = "The two PINs don't match."
-                    step = EditorStep.NewPin
-                }
-            },
-            onCancel = { step = EditorStep.Form }
-        )
+        is EditorStep.CurrentPin -> AskPin("Enter the current PIN for ${existing?.name.orEmpty()}", pinMessage) { entered -> perform(current.then, entered) }
+        EditorStep.NewPin -> AskPin("Choose a $PIN_LENGTH-digit PIN", step) { first ->
+            pinMessage = null
+            step = EditorStep.ConfirmPin(first)
+        }
+        is EditorStep.ConfirmPin -> AskPin("Enter it again", pinMessage ?: current) { again ->
+            if (again == current.first) {
+                pin = PinChange.Set(again)
+                pinMessage = null
+                step = EditorStep.Form
+            } else {
+                pinMessage = "The two PINs don't match."
+                step = EditorStep.NewPin
+            }
+        }
     }
 }
 

@@ -7,6 +7,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.mangotv.app.R
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.mangotv.app.ui.components.Ink
+import com.mangotv.app.ui.components.LocalModernLook
+import com.mangotv.app.ui.components.focusRing
+import com.mangotv.app.ui.components.pageText
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
@@ -38,14 +46,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,11 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
 
 /** One selectable entry in the Default Language list — [code] is an ISO 639-1 code, or null for "no preference" (System Default). */
 data class SubtitleLanguageOption(val code: String?, val label: String)
@@ -129,6 +132,7 @@ fun ColumnScope.SubtitleSettingsContent(
     sidebarFocusRequester: FocusRequester,
     viewModel: SubtitleSettingsViewModel = viewModel()
 ) {
+    val modern = LocalModernLook.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     // Size and colour belong to this device (see DevicePlayerPrefs) and take effect the next time a video starts.
     val context = LocalContext.current
@@ -155,7 +159,7 @@ fun ColumnScope.SubtitleSettingsContent(
             // as TopNavBar/SourcesScreen/SoundSettingsScreen: reserve a
             // little headroom via contentPadding for the scale to grow into.
             contentPadding = SettingsListPadding,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(if (modern) 8.dp else 4.dp)
         ) {
             item(key = "toggle") {
                 SubtitlesToggleRow(
@@ -174,7 +178,7 @@ fun ColumnScope.SubtitleSettingsContent(
                     modifier = Modifier.padding(top = 12.dp)
                 )
             }
-            items(SubtitleSize.entries, key = { "size_${it.wire}" }) { option ->
+            choices(SubtitleSize.entries, if (modern) 3 else 1, key = { "size_${it.wire}" }) { option ->
                 LanguageOptionRow(
                     label = option.label,
                     selected = option == size,
@@ -195,11 +199,11 @@ fun ColumnScope.SubtitleSettingsContent(
             item(key = "color_description") {
                 Text(
                     text = "Applies from the next video you start, on this device.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            items(SubtitleColor.entries, key = { "color_${it.wire}" }) { option ->
+            choices(SubtitleColor.entries, if (modern) 3 else 1, key = { "color_${it.wire}" }) { option ->
                 LanguageOptionRow(
                     label = option.label,
                     selected = option == color,
@@ -220,11 +224,11 @@ fun ColumnScope.SubtitleSettingsContent(
             item(key = "language_description") {
                 Text(
                     text = "Used to automatically pick a matching subtitle track when Subtitles is on.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            items(SubtitleLanguageOptions, key = { it.code ?: "system_default" }) { option ->
+            choices(SubtitleLanguageOptions, if (modern) 3 else 1, key = { it.code ?: "system_default" }) { option ->
                 LanguageOptionRow(
                     label = option.label,
                     selected = option.code == preferences.defaultSubtitleLanguage,
@@ -241,7 +245,7 @@ fun ColumnScope.SubtitleSettingsContent(
             SubtitlePreview(size = size, color = color)
             Text(
                 text = "Frame from Tears of Steel, (CC) Blender Foundation | mango.blender.org",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.labelSmall
             )
         }
@@ -300,7 +304,7 @@ private fun SubtitlesToggleRow(
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         // Same wide-element-safe scale as Home Rows'/Genres' full-width rows.
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -321,7 +325,7 @@ private fun SubtitlesToggleRow(
             Switch(
                 checked = enabled,
                 onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(checkedTrackColor = ArcAccent)
+                colors = settingsSwitchColors(cyan = true)
             )
         }
     }
@@ -337,12 +341,13 @@ internal fun LanguageOptionRow(
     focusUp: FocusRequester? = null,
     focusLeft: FocusRequester? = null
 ) {
+    if (LocalModernLook.current) return ModernOption(label, selected, onClick, focusRequester, focusUp, focusLeft)
     TvFocusSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -364,9 +369,27 @@ internal fun LanguageOptionRow(
                 modifier = Modifier.weight(1f)
             )
             if (selected) {
-                Icon(imageVector = Icons.Filled.Check, contentDescription = "Selected", tint = ArcAccent)
+                Icon(imageVector = Icons.Filled.Check, contentDescription = "Selected", tint = SettingsLook.accent)
                 Spacer(Modifier.width(4.dp))
             }
         }
+    }
+}
+
+/** The same in the modern layout: the chosen one is white, and the remote's ring is around it. */
+@Composable
+private fun ModernOption(label: String, chosen: Boolean, onClick: () -> Unit, focusRequester: FocusRequester?, focusUp: FocusRequester?, focusLeft: FocusRequester?) {
+    var focused by remember { mutableStateOf(false) }
+    TvFocusSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().focusRing(12.dp) { if (focused) 1f else 0f }.semantics { this.selected = chosen },
+        shape = RoundedCornerShape(12.dp), backgroundColor = if (chosen) Color.White else SettingsLook.surface,
+        borderWidth = 0.dp, focusedScale = 1f, focusedElevation = 0f,
+        focusRequester = focusRequester, focusUp = focusUp, focusLeft = focusLeft, onFocusChanged = { focused = it }
+    ) {
+        Text(
+            label, color = if (chosen) Ink else Color.White, style = pageText(14f), fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        )
     }
 }

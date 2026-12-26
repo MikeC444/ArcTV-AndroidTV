@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,14 +24,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mangotv.app.ui.components.LocalModernLook
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.player.AudioChannelMode
 import com.mangotv.app.ui.player.DevicePlayerPrefs
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
 
 /** The "no preference" entry reads "Automatic" here (the file's own default track), unlike the subtitle list's "System Default". */
 val AudioLanguageOptions: List<SubtitleLanguageOption> =
@@ -61,6 +58,7 @@ fun ColumnScope.AudioSettingsContent(
     var passthrough by remember { mutableStateOf(DevicePlayerPrefs.audioPassthrough(context)) }
     var channelMode by remember { mutableStateOf(DevicePlayerPrefs.audioChannelMode(context)) }
 
+    val across = if (LocalModernLook.current) 4 else 1
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
         // Headroom for the focused row's scale-up, which the list would otherwise clip (see SubtitleSettingsContent).
@@ -76,7 +74,7 @@ fun ColumnScope.AudioSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
                 focusedScale = 1.02f,
-                backgroundColor = MangoSurface,
+                backgroundColor = SettingsLook.surface,
                 borderColor = TextPrimary,
                 focusRequester = contentFocusRequester,
                 focusUp = navFocusRequester,
@@ -98,7 +96,7 @@ fun ColumnScope.AudioSettingsContent(
                             passthrough = it
                             DevicePlayerPrefs.setAudioPassthrough(context, it)
                         },
-                        colors = SwitchDefaults.colors(checkedTrackColor = ArcAccent)
+                        colors = settingsSwitchColors(cyan = true)
                     )
                 }
             }
@@ -106,7 +104,7 @@ fun ColumnScope.AudioSettingsContent(
         item(key = "description") {
             Text(
                 text = "Turn it off if a source plays with no sound.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -122,7 +120,7 @@ fun ColumnScope.AudioSettingsContent(
             Text(
                 text = "Automatically filters the source list to this audio type (you can change it there any time). It never changes how the video plays. " +
                     "Applies to the next video. Coming in a future update: the auto source picker will choose this audio type for you.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -147,11 +145,11 @@ fun ColumnScope.AudioSettingsContent(
         item(key = "language_description") {
             Text(
                 text = "Picks the audio track in this language when a video has one.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        items(AudioLanguageOptions, key = { "audio_" + (it.code ?: "automatic") }) { option ->
+        choices(AudioLanguageOptions, across, key = { "audio_" + (it.code ?: "automatic") }) { option ->
             LanguageOptionRow(
                 label = option.label,
                 selected = option.code == preferences.defaultAudioLanguage,

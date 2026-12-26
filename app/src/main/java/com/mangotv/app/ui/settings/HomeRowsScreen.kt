@@ -48,13 +48,9 @@ import com.mangotv.app.data.provider.isServiceVisible
 import com.mangotv.app.data.provider.streamingServiceById
 import com.mangotv.app.ui.components.FilterPill
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 private const val HUB = "hub"
 private const val STREAMING = "streaming"
@@ -168,24 +164,24 @@ fun ColumnScope.HomeRowsSettingsContent(
                 item(key = "header") {
                     Text(
                         text = "Choose what shows on Home, and in what order.",
-                        color = TextSecondary,
+                        color = SettingsLook.text2,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
                 when (uiState) {
-                    is HomeRowsUiState.Loading -> if (cards.isEmpty()) item(key = "loading") { CircularProgressIndicator(color = ArcAccent) }
+                    is HomeRowsUiState.Loading -> if (cards.isEmpty()) item(key = "loading") { CircularProgressIndicator(color = SettingsLook.accent) }
                     is HomeRowsUiState.NoAddons -> item(key = "no_addons") {
                         Text(
                             text = "Install an addon first — its rows will show up here once it's added.",
-                            color = TextSecondary,
+                            color = SettingsLook.text2,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
                     is HomeRowsUiState.Loaded -> if (cards.isEmpty()) item(key = "no_rows") {
                         Text(
                             text = "Your installed addons aren't reporting any rows right now.",
-                            color = TextSecondary,
+                            color = SettingsLook.text2,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -232,12 +228,12 @@ fun ColumnScope.HomeRowsSettingsContent(
                     }
                 }
                 if (cards.isNotEmpty()) {
-                    item(key = "footer") { HorizontalDivider(color = TextTertiary.copy(alpha = 0.2f)) }
+                    item(key = "footer") { HorizontalDivider(color = SettingsLook.text3.copy(alpha = 0.2f)) }
                     item(key = "footer_text") {
                         Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(14.dp))
+                            Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = SettingsLook.text3, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(text = "Changes are saved automatically", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+                            Text(text = "Changes are saved automatically", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -260,7 +256,7 @@ private fun HubCardRow(
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         // the same small grow as the other wide rows in Settings: a bigger one would run past the screen's safe margin
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -276,13 +272,13 @@ private fun HubCardRow(
                 Text(text = card.title, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = card.subtitle,
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(imageVector = Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary)
+            Icon(imageVector = Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = SettingsLook.text2)
         }
     }
 }
@@ -304,7 +300,7 @@ private fun SwitchCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -312,8 +308,8 @@ private fun SwitchCard(
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, color = if (dimmed) TextTertiary else TextPrimary, style = MaterialTheme.typography.titleSmall)
-                Text(text = subtitle, color = if (dimmed) TextTertiary else TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = title, color = if (dimmed) SettingsLook.text3 else TextPrimary, style = MaterialTheme.typography.titleSmall)
+                Text(text = subtitle, color = if (dimmed) SettingsLook.text3 else SettingsLook.text2, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             RowSwitch(checked = checked)
         }
@@ -345,18 +341,18 @@ private fun ColumnScope.ListPage(
     }
 
     Text(text = title, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-    Text(text = subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+    Text(text = subtitle, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
         FilterPill(label = "‹ Back", selected = false, onClick = onBack, focusRequester = contentFocusRequester, focusUp = navFocusRequester, focusLeft = sidebarFocusRequester)
         Text(
             text = "${entries.count { it.on }} of ${entries.size} on Home. OK on a name turns it on or off; OK on ▲ or ▼ moves it up or down.",
-            color = TextTertiary,
+            color = SettingsLook.text3,
             style = MaterialTheme.typography.bodySmall
         )
     }
 
     if (entries.isEmpty()) {
-        Text(text = "Nothing to show here.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        Text(text = "Nothing to show here.", color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
         return
     }
 
@@ -388,11 +384,11 @@ private fun RowSwitch(checked: Boolean) {
         modifier = Modifier
             .size(width = 34.dp, height = 18.dp)
             .background(if (checked) TextPrimary else MangoBackground, RoundedCornerShape(9.dp))
-            .border(1.5.dp, if (checked) TextPrimary else TextTertiary, RoundedCornerShape(9.dp))
+            .border(1.5.dp, if (checked) TextPrimary else SettingsLook.text3, RoundedCornerShape(9.dp))
             .padding(2.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
-        Box(Modifier.size(12.dp).background(if (checked) MangoBackground else TextTertiary, CircleShape))
+        Box(Modifier.size(12.dp).background(if (checked) MangoBackground else SettingsLook.text3, CircleShape))
     }
 }
 
@@ -417,7 +413,7 @@ private fun ItemLine(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
             focusedScale = 1.01f,
-            backgroundColor = MangoSurface,
+            backgroundColor = SettingsLook.surface,
             borderColor = TextPrimary,
             focusRequester = focusRequester
         ) {
@@ -428,10 +424,10 @@ private fun ItemLine(
                     .height(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = position.toString(), color = TextTertiary, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(28.dp))
+                Text(text = position.toString(), color = SettingsLook.text3, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(28.dp))
                 Text(
                     text = entry.title,
-                    color = if (entry.on) TextPrimary else TextTertiary,
+                    color = if (entry.on) TextPrimary else SettingsLook.text3,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -453,13 +449,13 @@ private fun ArrowButton(up: Boolean, enabled: Boolean, label: String, onClick: (
         onClick = { if (enabled) onClick() },
         modifier = Modifier.size(width = 44.dp, height = 32.dp),
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary
     ) {
         Icon(
             imageVector = if (up) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
             contentDescription = if (up) "Move $label up" else "Move $label down",
-            tint = if (enabled) TextPrimary else TextTertiary.copy(alpha = 0.35f),
+            tint = if (enabled) TextPrimary else SettingsLook.text3.copy(alpha = 0.35f),
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(22.dp)

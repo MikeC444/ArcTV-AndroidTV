@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -57,13 +56,19 @@ import com.mangotv.app.data.model.InstalledAddon
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.MangoButtonStyle
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
+import com.mangotv.app.ui.components.LocalModernLook
+import com.mangotv.app.ui.components.pageText
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 /** SettingsListPadding with a roomier bottom, so the last addon of a long list scrolls fully clear of the screen edge (its outline and scale-up included). */
 private val AddonsListPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 96.dp)
@@ -77,6 +82,7 @@ fun ColumnScope.AddonsSettingsContent(
     sidebarFocusRequester: FocusRequester,
     viewModel: AddonsViewModel = viewModel()
 ) {
+    val modern = LocalModernLook.current
     val addons by viewModel.installedAddons.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val refreshMessage by viewModel.refreshMessage.collectAsStateWithLifecycle()
@@ -107,7 +113,7 @@ fun ColumnScope.AddonsSettingsContent(
             ) {
                 Text(
                     text = "Stremio-compatible addons contribute their catalogs directly into Home.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )
@@ -117,7 +123,7 @@ fun ColumnScope.AddonsSettingsContent(
                     icon = Icons.Filled.Add,
                     onClick = onAddAddon,
                     style = MangoButtonStyle.FILLED,
-                    modifier = Modifier.onPreviewKeyEvent { downTo(it, helpLinkFocus) },
+                    modifier = Modifier.onPreviewKeyEvent { downTo(it, if (modern) firstAddonFocus else helpLinkFocus) },
                     focusRequester = contentFocusRequester,
                     focusUp = navFocusRequester,
                     focusLeft = sidebarFocusRequester,
@@ -127,8 +133,8 @@ fun ColumnScope.AddonsSettingsContent(
             }
         }
 
-        // Same note as the web app: only debrid-backed addons give playable links.
-        item(key = "debrid_notice") { DebridNotice(onHelp = { showDebridHelp = true }, focusRequester = helpLinkFocus, onDown = firstAddonFocus) }
+        // Same note as the web app: only debrid-backed addons give playable links. After the addons in the modern layout.
+        if (!modern) item(key = "debrid_notice") { DebridNotice(onHelp = { showDebridHelp = true }, focusRequester = helpLinkFocus, onDown = firstAddonFocus) }
 
         if (addons.isEmpty()) {
             item(key = "empty") { EmptyAddonsHint() }
@@ -143,6 +149,8 @@ fun ColumnScope.AddonsSettingsContent(
                 )
             }
         }
+
+        if (modern) item(key = "debrid_notice") { DebridNotice(onHelp = { showDebridHelp = true }, focusRequester = helpLinkFocus, onDown = null) }
 
         // At the bottom, after the last addon: re-reads the account's addons, for ones added on the phone while this app was already open.
         item(key = "refresh") {
@@ -161,7 +169,7 @@ fun ColumnScope.AddonsSettingsContent(
                 )
                 refreshMessage?.let {
                     Spacer(Modifier.width(16.dp))
-                    Text(text = it, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(text = it, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -169,18 +177,18 @@ fun ColumnScope.AddonsSettingsContent(
 }
 
 @Composable
-private fun DebridNotice(onHelp: () -> Unit, focusRequester: FocusRequester, onDown: FocusRequester) {
+private fun DebridNotice(onHelp: () -> Unit, focusRequester: FocusRequester, onDown: FocusRequester?) {
     val shape = RoundedCornerShape(MangoDimens.CardCornerRadius)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(ArcAccent.copy(alpha = 0.08f))
-            .border(1.dp, ArcAccent.copy(alpha = 0.25f), shape)
+            .background(SettingsLook.accent.copy(alpha = 0.08f))
+            .border(1.dp, SettingsLook.accent.copy(alpha = 0.25f), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Icon(Icons.Filled.Info, contentDescription = null, tint = ArcAccent, modifier = Modifier.size(20.dp).padding(top = 2.dp))
+        Icon(Icons.Filled.Info, contentDescription = null, tint = SettingsLook.accent, modifier = Modifier.size(20.dp).padding(top = 2.dp))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
@@ -195,14 +203,14 @@ private fun DebridNotice(onHelp: () -> Unit, focusRequester: FocusRequester, onD
             // Selectable with the remote; opens a QR code to scan with a phone.
             TvFocusSurface(
                 onClick = onHelp,
-                modifier = Modifier.onPreviewKeyEvent { downTo(it, onDown) },
+                modifier = Modifier.onPreviewKeyEvent { onDown != null && downTo(it, onDown) },
                 shape = RoundedCornerShape(8.dp),
                 focusedScale = 1.04f,
                 focusRequester = focusRequester
             ) {
                 Text(
                     text = "Click here for help",
-                    color = ArcAccent,
+                    color = SettingsLook.accent,
                     style = MaterialTheme.typography.labelLarge,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -215,7 +223,7 @@ private fun DebridNotice(onHelp: () -> Unit, focusRequester: FocusRequester, onD
 @Composable
 private fun EmptyAddonsHint() {
     Column {
-        Icon(imageVector = Icons.Filled.Extension, contentDescription = null, tint = TextTertiary)
+        Icon(imageVector = Icons.Filled.Extension, contentDescription = null, tint = SettingsLook.text3)
         Spacer(Modifier.height(12.dp))
         Text(
             text = "No addons installed yet",
@@ -225,7 +233,7 @@ private fun EmptyAddonsHint() {
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Add a Stremio-compatible addon to bring its catalog into Arc TV.",
-            color = TextSecondary,
+            color = SettingsLook.text2,
             style = MaterialTheme.typography.bodySmall
         )
     }
@@ -240,8 +248,8 @@ private fun AddonRow(
     onToggle: (Boolean) -> Unit,
     onRemove: () -> Unit
 ) {
-    val titleColor = if (addon.enabled) TextPrimary else TextTertiary
-    val bodyColor = if (addon.enabled) TextSecondary else TextTertiary
+    val titleColor = if (addon.enabled) TextPrimary else SettingsLook.text3
+    val bodyColor = if (addon.enabled) SettingsLook.text2 else SettingsLook.text3
     // The focused addon's description scrolls sideways so all of it can be read; the others stay cut with "..." so the list isn't all moving.
     var focused by remember { mutableStateOf(false) }
     // Two stops per addon, side by side: the whole row is the on/off switch (a bordered, scaled-up row you can't miss, like Home rows),
@@ -259,7 +267,7 @@ private fun AddonRow(
             shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
             // A full-width row: the default poster-card scale would push it past the screen's safe margin.
             focusedScale = 1.02f,
-            backgroundColor = MangoSurface,
+            backgroundColor = SettingsLook.surface,
             borderColor = TextPrimary,
             focusRequester = toggleFocusRequester,
             focusLeft = focusLeft,
@@ -271,11 +279,12 @@ private fun AddonRow(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (LocalModernLook.current) AddonMark(addon)
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = addon.manifest.name, color = titleColor, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.width(10.dp))
-                        Text(text = "v${addon.manifest.version}", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+                        Text(text = "v${addon.manifest.version}", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
                     }
                     addon.manifest.description?.let {
                         Spacer(Modifier.height(4.dp))
@@ -293,7 +302,7 @@ private fun AddonRow(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = addon.manifest.types.joinToString("  ·  ") { it.replaceFirstChar { c -> c.uppercase() } },
-                            color = TextTertiary,
+                            color = SettingsLook.text3,
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -307,31 +316,39 @@ private fun AddonRow(
                 Switch(
                     checked = addon.enabled,
                     onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MangoBackground,
-                        checkedTrackColor = TextPrimary,
-                        checkedBorderColor = TextPrimary,
-                        uncheckedThumbColor = TextTertiary,
-                        uncheckedTrackColor = MangoBackground,
-                        uncheckedBorderColor = TextTertiary
-                    )
+                    colors = settingsSwitchColors()
                 )
             }
         }
 
         TvFocusSurface(
             onClick = onRemove,
-            shape = RoundedCornerShape(8.dp),
-            backgroundColor = MangoBackground,
+            shape = if (LocalModernLook.current) CircleShape else RoundedCornerShape(8.dp),
+            backgroundColor = if (LocalModernLook.current) SettingsLook.surface else MangoBackground,
             borderColor = TextPrimary
         ) {
             Icon(
                 imageVector = Icons.Filled.Delete,
                 contentDescription = "Remove ${addon.manifest.name}",
-                tint = TextSecondary,
+                tint = SettingsLook.text2,
                 modifier = Modifier.padding(10.dp)
             )
         }
+    }
+}
+
+/** An addon's own picture, or its first letter when it has none (or while it can't be loaded). */
+@Composable
+private fun AddonMark(addon: InstalledAddon) {
+    var shown by remember(addon.manifest.logo) { mutableStateOf(false) }
+    Box(Modifier.padding(end = 14.dp).size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        if (!shown) Text(addon.manifest.name.trim().take(1).uppercase(), color = Color.White, style = pageText(17f), fontWeight = FontWeight.ExtraBold)
+        val pixels = with(LocalDensity.current) { 38.dp.roundToPx() }
+        val context = LocalContext.current
+        if (addon.manifest.logo != null) AsyncImage(
+            model = remember(addon.manifest.logo, pixels) { ImageRequest.Builder(context).data(addon.manifest.logo).size(pixels).build() },
+            contentDescription = null, contentScale = ContentScale.Fit, onSuccess = { shown = true }, modifier = Modifier.size(38.dp)
+        )
     }
 }
 

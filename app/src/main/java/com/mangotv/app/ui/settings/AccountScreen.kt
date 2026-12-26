@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.ui.platform.LocalContext
 import com.mangotv.app.MangoTvApplication
@@ -26,8 +27,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.MangoButtonStyle
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 /**
  * Minimal on purpose — device management (Milestone 3's /auth/sessions:
@@ -64,6 +63,7 @@ fun ColumnScope.AccountSettingsContent(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val signingOut by viewModel.signingOut.collectAsStateWithLifecycle()
     val signedOut by viewModel.signedOut.collectAsStateWithLifecycle()
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var showChangePassword by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(signedOut) {
@@ -74,7 +74,7 @@ fun ColumnScope.AccountSettingsContent(
     if (user != null) {
         Text(text = user.displayName ?: user.email, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
         if (user.displayName != null) {
-            Text(text = user.email, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(text = user.email, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -100,6 +100,17 @@ fun ColumnScope.AccountSettingsContent(
         borderColor = TextPrimary
     )
     if (showChangePassword) ChangePasswordDialog(onClose = { showChangePassword = false })
+    Spacer(Modifier.height(8.dp))
+    MangoButton(
+        text = "Privacy policy",
+        icon = Icons.Filled.PrivacyTip,
+        onClick = { showPrivacy = true },
+        style = MangoButtonStyle.GLASS,
+        focusLeft = sidebarFocusRequester,
+        compact = true,
+        borderColor = TextPrimary
+    )
+    if (showPrivacy) PrivacyWindow { showPrivacy = false }
     if (activeProfile == null) {
         // Say why, instead of just not showing profiles: an older service, or the list couldn't be read.
         val why = when {
@@ -108,11 +119,11 @@ fun ColumnScope.AccountSettingsContent(
             else -> "not available"
         }
         Spacer(Modifier.height(16.dp))
-        Text(text = "Profiles: $why.", color = TextTertiary, style = MaterialTheme.typography.bodySmall)
+        Text(text = "Profiles: $why.", color = SettingsLook.text3, style = MaterialTheme.typography.bodySmall)
     }
     if (activeProfile != null) {
         Spacer(Modifier.height(16.dp))
-        Text(text = "Watching as ${activeProfile.name}", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        Text(text = "Watching as ${activeProfile.name}", color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         MangoButton(
             text = "Switch or manage profiles",

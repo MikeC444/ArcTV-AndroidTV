@@ -76,16 +76,12 @@ import com.mangotv.app.data.stats.heatCells
 import com.mangotv.app.data.stats.weekChange
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.ArcBlue
 import com.mangotv.app.ui.theme.ArcCyan
 import com.mangotv.app.ui.theme.ArcViolet
 import com.mangotv.app.ui.theme.ArcWarn
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 import java.text.DateFormat
 import java.util.Date
 
@@ -118,20 +114,20 @@ fun ColumnScope.StatsSettingsContent(
                     StatsPreview(shown.stats, shown.truncated, contentFocusRequester, sidebarFocusRequester, onSeePlus, Modifier.weight(1f))
                 } else {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = TextTertiary)
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = SettingsLook.text3)
                         Text("Your stats are only for Arc TV Plus.", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                         Text(
                             "See how much you watch, how this week compares, your streak, a map of your last 13 weeks and your busiest day.",
-                            color = TextSecondary, style = MaterialTheme.typography.bodyMedium
+                            color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium
                         )
                         MangoButton(text = "See Arc TV Plus", icon = Icons.Filled.WorkspacePremium, onClick = onSeePlus, focusRequester = contentFocusRequester, focusLeft = sidebarFocusRequester, compact = true)
                     }
                 }
             }
         }
-        state is StatsUiState.Loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = ArcAccent) }
+        state is StatsUiState.Loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SettingsLook.accent) }
         state is StatsUiState.Error -> Column(Modifier.weight(1f)) {
-            Text("Couldn't read your watch history right now.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text("Couldn't read your watch history right now.", color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
             MangoButton(text = "Try again", icon = Icons.Filled.TrendingFlat, onClick = viewModel::load, focusRequester = contentFocusRequester, focusLeft = sidebarFocusRequester, compact = true)
         }
@@ -169,10 +165,10 @@ fun StatsPanel(
 ) {
     if (stats.empty) {
         Column(modifier) {
-            Text("Nothing here yet. Watch something and your stats will appear.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text("Nothing here yet. Watch something and your stats will appear.", color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium)
             if (resetSinceMs != null) {
                 Spacer(Modifier.height(6.dp))
-                Text("Your stats count from ${resetDate(resetSinceMs)}.", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+                Text("Your stats count from ${resetDate(resetSinceMs)}.", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
             }
         }
         return
@@ -194,7 +190,7 @@ fun StatsPanel(
             item(key = "reset") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
                     if (resetSinceMs != null) {
-                        Text("Counting from ${resetDate(resetSinceMs)}.", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+                        Text("Counting from ${resetDate(resetSinceMs)}.", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
                     }
                     MangoButton(text = "Reset stats", icon = Icons.Filled.RestartAlt, onClick = onReset, focusLeft = sidebarFocusRequester, compact = true)
                 }
@@ -203,7 +199,7 @@ fun StatsPanel(
         item(key = "note") {
             Text(
                 text = "Counted from your watch history${if (truncated) " (the most recent part of it)" else ""}. A title you watch again counts once, on the day you last watched it.",
-                color = TextTertiary,
+                color = SettingsLook.text3,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
@@ -225,13 +221,13 @@ private fun StatsPreview(
         item(key = "lead") {
             StaticBlock {
                 Column {
-                    Text("In the last 30 days you've watched", color = TextTertiary, style = MaterialTheme.typography.labelMedium)
+                    Text("In the last 30 days you've watched", color = SettingsLook.text3, style = MaterialTheme.typography.labelMedium)
                     // A stand-in bar, not the real total: the number itself is part of Plus.
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.width(220.dp).height(26.dp).background(Brush.horizontalGradient(listOf(ArcCyan, ArcBlue, ArcViolet)), RoundedCornerShape(8.dp)))
                     if (stats.streakDays >= 2) {
                         Spacer(Modifier.height(6.dp))
-                        Text("${stats.streakDays}-day streak going", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                        Text("${stats.streakDays}-day streak going", color = SettingsLook.text2, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -245,15 +241,15 @@ private fun StatsPreview(
                 }
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp)))
                 Column(
-                    Modifier.align(Alignment.TopCenter).padding(top = 28.dp).background(MangoSurfaceHigh, RoundedCornerShape(16.dp)).padding(20.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 28.dp).background(SettingsLook.surfaceHigh, RoundedCornerShape(16.dp)).padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Filled.Lock, contentDescription = null, tint = TextTertiary)
+                    Icon(Icons.Filled.Lock, contentDescription = null, tint = SettingsLook.text3)
                     Text("There's more to your stats.", color = TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         "Arc TV Plus unlocks how this week compares, your busiest day and a map of your last 13 weeks.",
-                        color = TextSecondary, style = MaterialTheme.typography.bodyMedium
+                        color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium
                     )
                     MangoButton(text = "See Arc TV Plus", icon = Icons.Filled.WorkspacePremium, onClick = onSeePlus, focusRequester = contentFocusRequester, focusLeft = sidebarFocusRequester, compact = true)
                 }
@@ -265,7 +261,7 @@ private fun StatsPreview(
 /** A block of the page that isn't a focus stop (used under the blur). */
 @Composable
 private fun StaticBlock(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(MangoSurface, RoundedCornerShape(14.dp)).padding(14.dp)) { content() }
+    Box(Modifier.fillMaxWidth().background(SettingsLook.surface, RoundedCornerShape(14.dp)).padding(14.dp)) { content() }
 }
 
 private fun resetDate(ms: Long): String = DateFormat.getDateInstance(DateFormat.LONG).format(Date(ms))
@@ -279,14 +275,14 @@ internal fun ResetStatsDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
         Column(
             modifier = Modifier
                 .widthIn(max = 480.dp)
-                .background(MangoSurfaceHigh, RoundedCornerShape(18.dp))
+                .background(SettingsLook.window(MangoSurfaceHigh), RoundedCornerShape(18.dp))
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Reset your stats?", color = TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 "Your stats start counting again from today. This can't be undone. Continue Watching and your watched ticks are not affected.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodyMedium
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -305,7 +301,7 @@ private fun StatBlock(focusRequester: FocusRequester?, sidebarFocusRequester: Fo
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         focusedScale = 1.01f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusLeft = sidebarFocusRequester
@@ -325,19 +321,19 @@ private fun HeroBlock(stats: WatchStats) {
         ).padding(16.dp)
     ) {
         Column {
-            Text("You've watched", color = TextTertiary, style = MaterialTheme.typography.labelMedium)
+            Text("You've watched", color = SettingsLook.text3, style = MaterialTheme.typography.labelMedium)
             Text(
                 text = formatDuration(stats.totalMs),
                 style = MaterialTheme.typography.displaySmall.copy(brush = Brush.horizontalGradient(listOf(ArcCyan, ArcBlue, ArcViolet)), fontWeight = FontWeight.ExtraBold)
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (since != null) Text("since $since", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                if (since != null) Text("since $since", color = SettingsLook.text2, style = MaterialTheme.typography.labelMedium)
                 if (change != null) {
                     val (icon, color, text) = when (change.direction) {
                         WeekDirection.UP -> Triple(Icons.Filled.TrendingUp, ArcCyan, "${change.percent}% more than last week")
                         WeekDirection.DOWN -> Triple(Icons.Filled.TrendingDown, ArcWarn, "${change.percent}% less than last week")
-                        WeekDirection.SAME -> Triple(Icons.Filled.TrendingFlat, TextSecondary, "Same as last week")
+                        WeekDirection.SAME -> Triple(Icons.Filled.TrendingFlat, SettingsLook.text2, "Same as last week")
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -385,16 +381,16 @@ private fun TilesBlock(stats: WatchStats) {
 
 @Composable
 private fun Tile(icon: ImageVector, label: String, value: String, note: String?, modifier: Modifier, hot: Boolean = false) {
-    val accent = if (hot) Color(0xFFFF9F43) else ArcAccent
-    Column(modifier.background(MangoSurfaceHigh, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+    val accent = if (hot) Color(0xFFFF9F43) else SettingsLook.accent
+    Column(modifier.background(SettingsLook.surfaceHigh, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(5.dp))
-            Text(label, color = TextTertiary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(label, color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
         Spacer(Modifier.height(3.dp))
         Text(value, color = TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (note != null) Text(note, color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+        if (note != null) Text(note, color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -433,9 +429,9 @@ private fun HeatBlock(stats: WatchStats) {
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            Text("Less ", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+            Text("Less ", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
             (0..4).forEach { HeatSquare(true, it, size = 10); Spacer(Modifier.width(3.dp)) }
-            Text(" More", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+            Text(" More", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -444,7 +440,7 @@ private fun HeatBlock(stats: WatchStats) {
 private fun HeatSquare(real: Boolean, level: Int, size: Int = 16) {
     val color = when {
         !real -> Color.Transparent
-        level == 0 -> MangoSurfaceHigh
+        level == 0 -> SettingsLook.surfaceHigh
         level == 1 -> ArcCyan.copy(alpha = 0.28f)
         level == 2 -> ArcCyan.copy(alpha = 0.52f)
         else -> ArcCyan
@@ -463,15 +459,15 @@ private fun TopBlock(stats: WatchStats) {
 @Composable
 private fun TopRow(t: TopTitle) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(44.dp).aspectRatio(2f / 3f).background(MangoSurfaceHigh, RoundedCornerShape(6.dp))) {
+        Box(Modifier.width(44.dp).aspectRatio(2f / 3f).background(SettingsLook.surfaceHigh, RoundedCornerShape(6.dp))) {
             if (t.posterUrl != null) AsyncImage(model = t.posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f)) {
-            Text(if (t.isMovie) "Movie" else "Show", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+            Text(if (t.isMovie) "Movie" else "Show", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
             Text(t.title, color = TextPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 formatDuration(t.watchedMs) + if (t.isMovie) "" else " · ${t.parts} ${if (t.parts == 1) "episode" else "episodes"}",
-                color = TextSecondary, style = MaterialTheme.typography.labelMedium
+                color = SettingsLook.text2, style = MaterialTheme.typography.labelMedium
             )
         }
     }
@@ -482,12 +478,12 @@ private fun RecapBlock(stats: WatchStats) {
     val recap = recapOf(stats) ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Your recap", color = TextPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(recap.heading, color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+        Text(recap.heading, color = SettingsLook.text2, style = MaterialTheme.typography.labelMedium)
         Text(
             recap.hours,
             style = MaterialTheme.typography.headlineSmall.copy(brush = Brush.horizontalGradient(listOf(ArcCyan, ArcBlue, ArcViolet)), fontWeight = FontWeight.ExtraBold)
         )
-        recap.lines.forEach { Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall) }
+        recap.lines.forEach { Text(it, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -526,7 +522,7 @@ private fun WeekdayBlock(stats: WatchStats) {
                     val isToday = i == today
                     Text(
                         day.take(3) + if (isToday) " •" else "",
-                        color = if (isToday) TextPrimary else TextSecondary,
+                        color = if (isToday) TextPrimary else SettingsLook.text2,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(ArcCyan.copy(alpha = 0.4f), blurRadius = 12f))
                     )
@@ -535,7 +531,7 @@ private fun WeekdayBlock(stats: WatchStats) {
         }
         weekdayLine(stats.busiestWeekday)?.let {
             Spacer(Modifier.height(8.dp))
-            Text(it, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(it, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

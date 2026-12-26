@@ -1,5 +1,7 @@
 package com.mangotv.app.ui.settings
 
+import com.mangotv.app.data.layout.isOriginalLayout
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.mangotv.app.ui.plus.PlusAskDialog
 import com.mangotv.app.ui.plus.PlusAsk
 import com.mangotv.app.ui.plus.PLUS_SETTINGS_ASK
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.mangotv.app.ui.components.LocalModernLook
 import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.theme.scaled
 import com.mangotv.app.ui.theme.ArcBrandGradient
@@ -124,6 +127,21 @@ fun SettingsScreen(
     onAddAddon: () -> Unit,
     updateViewModel: com.mangotv.app.ui.update.UpdateViewModel
 ) {
+    val original = isOriginalLayout()
+    // The open category; null is the modern layout's page of tiles. It is above both layouts, so choosing the other one on the Layout page stays on that page.
+    var open by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    // Opens on Arc TV Plus when the Plus popup sent the person here ("Take me there"). Otherwise the original layout starts on Account, and the modern one on
+    // its tiles, or on the page something else was opened from.
+    remember {
+        when {
+            PendingSettingsTab.takePlus() -> open = SettingsCategory.PLUS
+            PendingSettingsTab.takePlusSettings() -> open = SettingsCategory.PLUS_SETTINGS
+            original -> open = null
+        }
+        true
+    }
+    if (!original) return ModernSettings(open, { open = it }, onNavigate, onSignedOut, onAddAddon, updateViewModel)
+
     val navFocusRequester = remember { FocusRequester() }
     val accountRowFocusRequester = remember { FocusRequester() }
     val layoutRowFocusRequester = remember { FocusRequester() }
@@ -149,14 +167,7 @@ fun SettingsScreen(
     // whichever one is on screen is the one that lands the focus.
     val paneContentFocusRequester = remember { FocusRequester() }
 
-    // Opens on Arc TV Plus when the Plus popup sent the person here ("Take me there"), otherwise on Account.
-    var selected by remember { mutableStateOf(
-        when {
-            PendingSettingsTab.takePlus() -> SettingsCategory.PLUS
-            PendingSettingsTab.takePlusSettings() -> SettingsCategory.PLUS_SETTINGS
-            else -> SettingsCategory.ACCOUNT
-        }
-    ) }
+    val selected = open ?: SettingsCategory.ACCOUNT
 
     fun rowFocusRequesterFor(category: SettingsCategory): FocusRequester = when (category) {
         SettingsCategory.ACCOUNT -> accountRowFocusRequester
@@ -177,7 +188,7 @@ fun SettingsScreen(
 
     SettingsLayout(
         selected = selected,
-        onSelect = { selected = it },
+        onSelect = { open = it },
         plusActive = plusStatus.active,
         onNavigate = onNavigate,
         navFocusRequester = navFocusRequester,
@@ -193,7 +204,7 @@ fun SettingsScreen(
                 onSignedOut = onSignedOut,
                 onAddAddon = onAddAddon,
                 onOpenProfiles = { onNavigate(com.mangotv.app.navigation.MangoRoutes.PROFILES) },
-                onSeePlus = { selected = SettingsCategory.PLUS }
+                onSeePlus = { open = SettingsCategory.PLUS }
             )
         }
     )
@@ -439,79 +450,96 @@ internal fun SettingsDetailPane(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         SettingsPaneHeading(category)
+        SettingsPaneContent(category, navFocusRequester, contentFocusRequester, sidebarFocusRequester, updateViewModel, onSignedOut, onAddAddon, onOpenProfiles, onSeePlus)
+    }
+}
 
-        when (category) {
-            SettingsCategory.ACCOUNT -> AccountSettingsContent(
+/** A category's settings themselves, without a heading: the same in both layouts. */
+@Composable
+internal fun ColumnScope.SettingsPaneContent(
+    category: SettingsCategory,
+    navFocusRequester: FocusRequester,
+    contentFocusRequester: FocusRequester,
+    sidebarFocusRequester: FocusRequester,
+    updateViewModel: com.mangotv.app.ui.update.UpdateViewModel,
+    onSignedOut: () -> Unit,
+    onAddAddon: () -> Unit,
+    onOpenProfiles: () -> Unit,
+    onSeePlus: () -> Unit
+) {
+    when (category) {
+        SettingsCategory.ACCOUNT -> Column(Modifier.padding(start = if (LocalModernLook.current) 8.dp else 0.dp)) {
+            AccountSettingsContent(
                 onSignedOut = onSignedOut,
                 navFocusRequester = navFocusRequester,
                 contentFocusRequester = contentFocusRequester,
                 sidebarFocusRequester = sidebarFocusRequester,
                 onOpenProfiles = onOpenProfiles
             )
-            SettingsCategory.LAYOUT -> LayoutSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.ADDONS -> AddonsSettingsContent(
-                onAddAddon = onAddAddon,
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.HOME_ROWS -> HomeRowsSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.BLOCKED_GENRES -> BlockedGenresSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.SOUNDS -> SoundSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester
-            )
-            SettingsCategory.SUBTITLES -> SubtitleSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.PLAYER -> PlayerSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.AUDIO -> AudioSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.PLUS_SETTINGS -> PlusFeatureSettingsContent(
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.RECOMMENDATIONS -> RecommendationsSettingsContent(
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.UPDATES -> UpdatesSettingsContent(
-                viewModel = updateViewModel,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
-            SettingsCategory.STATS -> StatsSettingsContent(
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester,
-                onSeePlus = onSeePlus
-            )
-            SettingsCategory.PLUS -> PlusSettingsContent(
-                navFocusRequester = navFocusRequester,
-                contentFocusRequester = contentFocusRequester,
-                sidebarFocusRequester = sidebarFocusRequester
-            )
         }
+        SettingsCategory.LAYOUT -> LayoutSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.ADDONS -> AddonsSettingsContent(
+            onAddAddon = onAddAddon,
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.HOME_ROWS -> HomeRowsSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.BLOCKED_GENRES -> BlockedGenresSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.SOUNDS -> SoundSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester
+        )
+        SettingsCategory.SUBTITLES -> SubtitleSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.PLAYER -> PlayerSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.AUDIO -> AudioSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.PLUS_SETTINGS -> PlusFeatureSettingsContent(
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.RECOMMENDATIONS -> RecommendationsSettingsContent(
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.UPDATES -> UpdatesSettingsContent(
+            viewModel = updateViewModel,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
+        SettingsCategory.STATS -> StatsSettingsContent(
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester,
+            onSeePlus = onSeePlus
+        )
+        SettingsCategory.PLUS -> PlusSettingsContent(
+            navFocusRequester = navFocusRequester,
+            contentFocusRequester = contentFocusRequester,
+            sidebarFocusRequester = sidebarFocusRequester
+        )
     }
 }
 

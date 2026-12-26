@@ -1,5 +1,6 @@
 package com.mangotv.app.ui.auth
 
+import com.mangotv.app.data.network.ApiException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -79,5 +80,12 @@ class PasswordSignInViewModelTest {
         assertEquals("Display name can be at most 24 characters.", validateDisplayName("x".repeat(25)))
         assertNull(validateDisplayName("x".repeat(24)))
         assertNull(validateDisplayName("  Alex  "))
+    }
+
+    @Test
+    fun `too many attempts is said in plain words, and other answers as they came`() {
+        assertEquals("Too many sign-in attempts right now. Wait a minute, then try again.", signInError(ApiException(429, "Too many requests")))
+        assertEquals("Invalid email or password", signInError(ApiException(401, "Invalid email or password")))
+        assertEquals("Something went wrong. Please try again.", signInError(Exception()))
     }
 }

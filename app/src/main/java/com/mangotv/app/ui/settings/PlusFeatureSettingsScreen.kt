@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,10 +34,7 @@ import com.mangotv.app.ui.components.TvFocusSurface
 import com.mangotv.app.ui.player.DevicePlayerPrefs
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 /**
  * Settings > Plus settings (Arc TV Plus): the switches for Plus features, kept on this device. The tab can't be opened without Plus (its row is
@@ -50,7 +46,7 @@ fun ColumnScope.PlusFeatureSettingsContent(contentFocusRequester: FocusRequester
     val plus by (context.applicationContext as MangoTvApplication).container.plusRepository.status.collectAsStateWithLifecycle()
     if (!plus.active) {
         Column(Modifier.weight(1f)) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = TextTertiary)
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = SettingsLook.text3)
             Spacer(Modifier.height(8.dp))
             Text("Plus settings are only for Arc TV Plus.", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
         }
@@ -94,7 +90,7 @@ internal fun SettingsSwitchRow(
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         // A full-width row: the default poster-card scale would push it past the screen's safe margin.
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusLeft = focusLeft
@@ -104,25 +100,18 @@ internal fun SettingsSwitchRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, color = if (checked) TextPrimary else TextSecondary, style = MaterialTheme.typography.titleMedium)
+                Text(text = title, color = if (checked) TextPrimary else SettingsLook.text2, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(2.dp))
-                Text(text = description, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(text = description, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.width(16.dp))
-            Text(text = if (checked) "On" else "Off", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+            Text(text = if (checked) "On" else "Off", color = SettingsLook.text2, style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
             // Display only: the row around it takes the press.
             Switch(
                 checked = checked,
                 onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MangoBackground,
-                    checkedTrackColor = TextPrimary,
-                    checkedBorderColor = TextPrimary,
-                    uncheckedThumbColor = TextTertiary,
-                    uncheckedTrackColor = MangoBackground,
-                    uncheckedBorderColor = TextTertiary
-                )
+                colors = settingsSwitchColors()
             )
         }
     }

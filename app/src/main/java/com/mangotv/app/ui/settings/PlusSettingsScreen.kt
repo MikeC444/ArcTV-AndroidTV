@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import com.mangotv.app.ui.theme.ArcBrandGradient
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.Shield
@@ -59,17 +58,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.ClickSound
 import com.mangotv.app.ui.components.MangoButton
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.ArcWarn
-import com.mangotv.app.ui.theme.ArcViolet
 import com.mangotv.app.ui.theme.ErrorCoral
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
-import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -141,31 +134,31 @@ fun ColumnScope.PlusSettingsContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     when {
                         !status.paywall -> {
-                            Pill(text = "Early access", container = ArcAccent, content = MangoBackground)
+                            Pill(text = "Early access", container = SettingsLook.accent, content = MangoBackground)
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "Arc TV Plus is in early access: its features are free for now and will need a Plus subscription once it launches.",
-                                color = TextSecondary,
+                                color = SettingsLook.text2,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
                         status.owned -> {
-                            Pill(text = "Arc TV Plus", container = ArcAccent, content = MangoBackground)
+                            Pill(text = "Arc TV Plus", container = SettingsLook.accent, content = MangoBackground)
                             Spacer(Modifier.width(10.dp))
-                            Text(text = ownedSentence(status.plan, status.validUntil), color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text(text = ownedSentence(status.plan, status.validUntil), color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium)
                         }
                         else -> {
-                            Pill(text = "Free plan", container = MangoSurfaceHigh, content = TextSecondary)
+                            Pill(text = "Free plan", container = SettingsLook.surfaceHigh, content = SettingsLook.text2)
                             Spacer(Modifier.width(10.dp))
-                            Text(text = "You're on the free plan.", color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+                            Text(text = "You're on the free plan.", color = SettingsLook.text2, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
                 Text(text = PLUS_FREE_NOTE, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = ArcViolet, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = SettingsLook.heart, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(text = PLUS_PROCEEDS_NOTE, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(text = PLUS_PROCEEDS_NOTE, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
                 }
             }
             }
@@ -234,9 +227,9 @@ fun ColumnScope.PlusSettingsContent(
         if (sellPlans) {
             item(key = "board_note") {
                 Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = ArcViolet, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Favorite, contentDescription = null, tint = SettingsLook.heart, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(text = LIFETIME_BOARD_NOTE, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(text = LIFETIME_BOARD_NOTE, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -254,7 +247,7 @@ fun ColumnScope.PlusSettingsContent(
                     (if (status.trialDays > 0) "Yearly free trial: your card is taken at checkout but nothing is charged for ${status.trialDays} days. Cancel before then and you pay nothing. Once per account. " else "") +
                         "Payments are handled by Stripe's secure checkout page; Arc TV never sees your card."
                 } else "Plus features appear on your account by themselves.",
-                color = TextTertiary,
+                color = SettingsLook.text3,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -305,12 +298,12 @@ private fun SubscriptionRow(status: PlusStatus, onCancel: () -> Unit, focusLeft:
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MangoDimens.CardCornerRadius))
-            .background(MangoSurface)
+            .background(SettingsLook.surface)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = "Arc TV Plus · $planLabel", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+            Text(text = "Arc TV Plus · $planLabel", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
             Text(
                 text = when {
                     status.cancelAtPeriodEnd -> "Your subscription won't renew." + (until?.let { " You keep Plus until $it." } ?: "")
@@ -348,7 +341,7 @@ private fun CancelSubscriptionDialog(status: PlusStatus, state: CancelSubscripti
             Text(
                 text = if (until != null) "You keep Arc TV Plus until $until. After that it won't renew and you won't be charged again."
                 else "You keep Arc TV Plus until the end of the period you've paid for. After that it won't renew and you won't be charged again.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodyMedium
             )
             if (state.error != null) Text(text = state.error, color = ErrorCoral, style = MaterialTheme.typography.bodySmall)
@@ -376,7 +369,7 @@ private fun CheckoutPanel(checkout: PlusCheckoutState, onCancel: () -> Unit, foc
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MangoSurface, RoundedCornerShape(MangoDimens.CardCornerRadius))
+            .background(SettingsLook.surface, RoundedCornerShape(MangoDimens.CardCornerRadius))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -412,7 +405,7 @@ private fun PerkTile(perk: PlusPerk, paywall: Boolean, modifier: Modifier, focus
         modifier = modifier,
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusLeft = focusLeft
     ) {
@@ -421,10 +414,10 @@ private fun PerkTile(perk: PlusPerk, paywall: Boolean, modifier: Modifier, focus
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .let { if (perk.comingSoon) it.background(MangoSurfaceHigh) else it.background(ArcBrandGradient) },
+                    .let { if (perk.comingSoon) it.background(SettingsLook.surfaceHigh) else it.background(SettingsLook.brand) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(perkIcon(perk.title), contentDescription = null, tint = if (perk.comingSoon) TextSecondary else MangoBackground, modifier = Modifier.size(20.dp))
+                Icon(perkIcon(perk.title), contentDescription = null, tint = if (perk.comingSoon) SettingsLook.text2 else MangoBackground, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -437,11 +430,11 @@ private fun PerkTile(perk: PlusPerk, paywall: Boolean, modifier: Modifier, focus
                         paywall -> "Plus"
                         else -> "Included in early access"
                     },
-                    container = MangoSurfaceHigh,
-                    content = if (perk.comingSoon) TextSecondary else ArcAccent
+                    container = SettingsLook.surfaceHigh,
+                    content = if (perk.comingSoon) SettingsLook.text2 else SettingsLook.accent
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(text = perk.detail, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(text = perk.detail, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -454,15 +447,15 @@ private fun PlanCard(plan: PlusPlan, trialDays: Int, priceText: PlanPriceText?, 
         modifier = modifier,
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         focusedScale = 1.03f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         alwaysShowBorder = plan.note != null && plan.id == "yearly",
-        borderColor = if (plan.id == "yearly") ArcAccent else TextPrimary,
+        borderColor = if (plan.id == "yearly") SettingsLook.accent else TextPrimary,
         focusLeft = focusLeft
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
             val pillText = if (hasTrial(plan.id, trialDays)) "$trialDays days free" else plan.note
             if (pillText != null) {
-                Pill(text = pillText, container = MangoSurfaceHigh, content = ArcAccent)
+                Pill(text = pillText, container = SettingsLook.surfaceHigh, content = SettingsLook.accent)
                 Spacer(Modifier.height(6.dp))
             }
             Text(text = plan.label, color = TextPrimary, style = MaterialTheme.typography.titleMedium)
@@ -473,14 +466,14 @@ private fun PlanCard(plan: PlusPlan, trialDays: Int, priceText: PlanPriceText?, 
             val shownPrice = priceText?.price ?: plan.price
             Text(
                 text = shownPrice ?: "Price at checkout",
-                color = if (shownPrice != null) TextPrimary else TextSecondary,
+                color = if (shownPrice != null) TextPrimary else SettingsLook.text2,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Text(text = plan.per, color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+            Text(text = plan.per, color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
             if (saving != null) {
                 Spacer(Modifier.height(4.dp))
-                Pill(text = saving, container = MangoSurfaceHigh, content = ArcAccent)
+                Pill(text = saving, container = SettingsLook.surfaceHigh, content = SettingsLook.accent)
             }
             if (perDay != null) {
                 Spacer(Modifier.height(4.dp))
@@ -493,25 +486,25 @@ private fun PlanCard(plan: PlusPlan, trialDays: Int, priceText: PlanPriceText?, 
                         }
                         append(perDay)
                     },
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
             if (versus != null) {
                 Spacer(Modifier.height(4.dp))
-                Text(text = versus, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(text = versus, color = SettingsLook.text2, style = MaterialTheme.typography.labelSmall)
             }
             if (plan.id == "lifetime") {
                 // Lifetime buyers are asked at checkout whether to be on the supporters board on arctv.org (see the web app's plan card).
                 Spacer(Modifier.height(6.dp))
-                Pill(text = "Join the supporters board", container = MangoSurfaceHigh, content = ArcAccent)
+                Pill(text = "Join the supporters board", container = SettingsLook.surfaceHigh, content = SettingsLook.accent)
             }
             Spacer(Modifier.height(6.dp))
-            Text(text = plan.blurb, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(text = plan.blurb, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(10.dp))
             Text(
                 text = if (starting) "Opening…" else planButtonLabel(plan.id, plan.label, trialDays),
-                color = ArcAccent,
+                color = SettingsLook.accent,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
             )

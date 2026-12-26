@@ -18,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,14 +29,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.MangoButton
+import com.mangotv.app.ui.components.LocalModernLook
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoBackground
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 /**
  * Settings > Blocked Genres: titles in a blocked genre are hidden from Home, Movies, TV Shows, Search, Genres and "More
@@ -55,18 +51,19 @@ fun ColumnScope.BlockedGenresSettingsContent(
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
     val blockedKeys = remember(blocked) { blocked.map { it.trim().lowercase() }.toSet() }
 
+    val modern = LocalModernLook.current
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f),
         contentPadding = SettingsListPadding,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (modern) 8.dp else 4.dp)
     ) {
         item(key = "header") {
             Text(
-                text = "Titles in a blocked genre are hidden from Home, Movies, TV Shows, Search and Genres. " +
+                text = (if (modern) "The white ones are blocked. " else "") + "Titles in a blocked genre are hidden from Home, Movies, TV Shows, Search and Genres. " +
                     "Titles an addon gives no genres for can't be filtered. Saved to your account, so it applies on every device.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 4.dp)
             )
@@ -102,16 +99,25 @@ fun ColumnScope.BlockedGenresSettingsContent(
         }
 
         when (val state = uiState) {
-            is BlockedGenresUiState.Loading -> item(key = "loading") { CircularProgressIndicator(color = ArcAccent) }
+            is BlockedGenresUiState.Loading -> item(key = "loading") { CircularProgressIndicator(color = SettingsLook.accent) }
             is BlockedGenresUiState.NoAddons -> item(key = "no_addons") {
                 Text(
                     text = "Install an addon first — its genres will show up here.",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
             is BlockedGenresUiState.Loaded -> {
-                itemsIndexed(state.genres, key = { _, genre -> genre.lowercase() }) { index, genre ->
+                if (modern) choices(state.genres, 4, key = { it.lowercase() }) { genre ->
+                    val first = genre == state.genres.first() && !clearAllIsFirst
+                    LanguageOptionRow(
+                        label = genre,
+                        selected = genre.trim().lowercase() in blockedKeys,
+                        onClick = { viewModel.toggle(genre) },
+                        focusRequester = if (first) contentFocusRequester else null,
+                        focusUp = if (first) navFocusRequester else null
+                    )
+                } else itemsIndexed(state.genres, key = { _, genre -> genre.lowercase() }) { index, genre ->
                     val isBlocked = genre.trim().lowercase() in blockedKeys
                     BlockedGenreRow(
                         genre = genre,
@@ -124,9 +130,9 @@ fun ColumnScope.BlockedGenresSettingsContent(
                 }
                 item(key = "footer") {
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = TextTertiary, modifier = Modifier.size(14.dp))
+                        Icon(imageVector = Icons.Filled.Info, contentDescription = null, tint = SettingsLook.text3, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(text = "Changes are saved automatically", color = TextTertiary, style = MaterialTheme.typography.labelSmall)
+                        Text(text = "Changes are saved automatically", color = SettingsLook.text3, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -149,7 +155,7 @@ private fun BlockedGenreRow(
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
         // Same wide-row reasoning as HomeRowToggleRow: the default scale is tuned for small poster cards.
         focusedScale = 1.02f,
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -163,27 +169,20 @@ private fun BlockedGenreRow(
         ) {
             Text(
                 text = genre,
-                color = if (blocked) TextPrimary else TextSecondary,
+                color = if (blocked) TextPrimary else SettingsLook.text2,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = if (blocked) "Blocked" else "Shown",
-                color = if (blocked) ArcAccent else TextTertiary,
+                color = if (blocked) SettingsLook.accent else SettingsLook.text3,
                 style = MaterialTheme.typography.labelSmall
             )
             Spacer(Modifier.width(12.dp))
             Switch(
                 checked = blocked,
                 onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MangoBackground,
-                    checkedTrackColor = TextPrimary,
-                    checkedBorderColor = TextPrimary,
-                    uncheckedThumbColor = TextTertiary,
-                    uncheckedTrackColor = MangoBackground,
-                    uncheckedBorderColor = TextTertiary
-                )
+                colors = settingsSwitchColors()
             )
         }
     }

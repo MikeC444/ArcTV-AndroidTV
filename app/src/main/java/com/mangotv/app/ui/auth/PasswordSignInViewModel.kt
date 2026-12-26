@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.mangotv.app.MangoTvApplication
+import com.mangotv.app.data.network.ApiException
 import com.mangotv.app.data.sync.MigrationDecision
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +49,11 @@ internal fun validateCredentials(email: String, password: String): String? = whe
     else -> null
 }
 
+/** What the page says when signing in did not work. The server only takes a few attempts a minute, and says no more than "Too many requests". */
+internal fun signInError(error: Throwable): String =
+    if ((error as? ApiException)?.statusCode == 429) "Too many sign-in attempts right now. Wait a minute, then try again."
+    else error.message ?: "Something went wrong. Please try again."
+
 /** Creating an account needs a display name, which becomes its first profile; null when this one is fine. */
 internal fun validateDisplayName(displayName: String?): String? = when {
     displayName.isNullOrBlank() -> "Enter a display name."
@@ -56,22 +62,10 @@ internal fun validateDisplayName(displayName: String?): String? = when {
 }
 
 /**
- * The direct email/password sign-in path — an alternative to
- * ui/auth/QrSignInScreen.kt for a user who'd rather type on their Fire TV
- * remote than use a phone. Talks to the same /auth/register and
- * /auth/login endpoints Milestone 3 built and tested; nothing on the TV
- * had ever called them before this, since Milestones 4/5 deliberately
- * routed every TV sign-in through the QR/activation-page flow instead
- * (see docs/ARCHITECTURE.md's authentication section). Reached via
- * ui/auth/AuthMethodScreen.kt, itself reached from AuthStartScreen — the
- * QR flow remains fully intact as the other option there.
+ * Signing in with an email address and a password, behind ui/auth/SignInScreen.kt; the QR code for a phone is the other way (QrSignInViewModel). Talks to the
+ * /auth/register and /auth/login endpoints.
  *
- * [PasswordAuthMode] starts as whichever of Login/Register matches the
- * "intent" nav argument ("login" or "register" — see MangoRoutes.authMethod's
- * kdoc for why this is display-only, same as QrSignInViewModel's own
- * [intent][QrSignInViewModel.intent]): a user who pressed Sign Up upstream
- * shouldn't land on a Log In form by default. The in-screen mode toggle
- * still lets them switch either way, exactly as before.
+ * [PasswordAuthMode] is which of the page's two tabs is open. It starts on Log In, unless the page was opened with the "intent" argument "register".
  *
  * Deliberately duplicates, rather than shares, QrSignInViewModel's own
  * post-auth migration-decision handling and its exact fire-and-forget-
@@ -121,7 +115,7 @@ class PasswordSignInViewModel(
             }
             result.fold(
                 onSuccess = { onAuthenticatedSession() },
-                onFailure = { error -> _uiState.value = PasswordAuthUiState.Error(error.message ?: "Something went wrong. Please try again.") }
+                onFailure = { error -> _uiState.value = PasswordAuthUiState.Error(signInError(error)) }
             )
         }
     }

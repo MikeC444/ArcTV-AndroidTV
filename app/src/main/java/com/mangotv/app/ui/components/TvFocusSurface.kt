@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -26,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -147,7 +147,9 @@ fun TvFocusSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
+    // Read from the focus itself, not from the interactions: those are only heard from the moment something listens, so something that had the focus from its very
+    // first moment (the only thing on a page that has just opened) never showed it.
+    var isFocused by remember { mutableStateOf(false) }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     // Every focusable card/button/nav item in the app is built on this one
     // composable, so hooking the nav/click sounds in here is what makes
@@ -248,7 +250,7 @@ fun TvFocusSurface(
             focusRight?.let { right = it }
         }
     }
-    boxModifier = boxModifier.clip(shape)
+    boxModifier = boxModifier.onFocusChanged { isFocused = it.isFocused }.clip(shape)
     boxModifier = if (backgroundBrush != null) {
         boxModifier.background(backgroundBrush)
     } else {

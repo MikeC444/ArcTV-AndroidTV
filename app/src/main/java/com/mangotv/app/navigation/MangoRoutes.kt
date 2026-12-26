@@ -6,9 +6,7 @@ import java.net.URLEncoder
 object MangoRoutes {
     const val AUTH_GATE = "auth/gate"
     const val AUTH_START = "auth/start"
-    const val AUTH_METHOD_PATTERN = "auth/method/{intent}"
     const val AUTH_QR_PATTERN = "auth/qr/{intent}"
-    const val AUTH_PASSWORD_PATTERN = "auth/password/{intent}"
     const val HOME = "home"
     const val SETTINGS = "settings"
     /** "Who's watching?" (ArcTV Plus profiles): pick, add, change or remove a profile. */
@@ -31,14 +29,8 @@ object MangoRoutes {
     const val SOURCES_PATTERN = "sources/{providerId}/{type}/{id}/{season}/{episode}/{skipAutoSelect}?auto={auto}"
     const val PLAYER_PATTERN = "player/{providerId}/{type}/{id}/{season}/{episode}/{streamId}"
 
-    /** [intent] is display-only ("login" or "register" — which button on AuthStartScreen was pressed), carried through AuthMethodScreen unchanged; see [authMethod]'s own kdoc for why it stays display-only here too. */
+    /** The code to scan with a phone. [intent] ("login" or "register", which of the two the sign-in page was on) only picks its heading: the phone's page offers both. */
     fun authQr(intent: String): String = "auth/qr/$intent"
-
-    /** Reached from AuthStartScreen's Log In/Sign Up buttons. [intent] ("login" or "register") only picks which headline AuthMethodScreen shows -- both its options (QR or typed password) remain available regardless, and each downstream screen lets the user override it anyway (the QR activation page's own login/register picker; PasswordSignInScreen's in-screen mode toggle). */
-    fun authMethod(intent: String): String = "auth/method/$intent"
-
-    /** See [authQr]'s kdoc -- same display-only [intent] contract, carried through AuthMethodScreen. */
-    fun authPassword(intent: String): String = "auth/password/$intent"
 
     fun streaming(service: String): String = "streaming/${URLEncoder.encode(service, "UTF-8")}"
 

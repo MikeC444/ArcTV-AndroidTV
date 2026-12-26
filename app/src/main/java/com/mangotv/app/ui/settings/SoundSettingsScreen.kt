@@ -39,13 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.ui.components.ClickSound
 import com.mangotv.app.ui.components.TvFocusSurface
-import com.mangotv.app.ui.theme.ArcAccent
 import com.mangotv.app.ui.theme.MangoDimens
-import com.mangotv.app.ui.theme.MangoSurface
-import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 import kotlin.math.roundToInt
 
 // How much each LEFT/RIGHT press moves the volume row -- 10 presses spans
@@ -81,7 +76,7 @@ fun ColumnScope.SoundSettingsContent(
         item(key = "volume_header") {
             Text(
                 text = "Applies to the navigation and click sounds.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
@@ -109,7 +104,7 @@ private fun NavigationVolumeRow(
     focusUp: FocusRequester? = null
 ) {
     var focused by remember { mutableStateOf(false) }
-    val labelColor = if (focused) TextPrimary else TextSecondary
+    val labelColor = if (focused) TextPrimary else SettingsLook.text2
 
     TvFocusSurface(
         // Nothing to "click" here -- LEFT/RIGHT (intercepted below) is how
@@ -131,7 +126,7 @@ private fun NavigationVolumeRow(
                 true
             },
         shape = RoundedCornerShape(MangoDimens.CardCornerRadius),
-        backgroundColor = MangoSurface,
+        backgroundColor = SettingsLook.surface,
         borderColor = TextPrimary,
         focusRequester = focusRequester,
         focusUp = focusUp,
@@ -153,7 +148,7 @@ private fun NavigationVolumeRow(
                 )
                 Text(
                     text = "${(volume * 100).roundToInt()}%",
-                    color = TextSecondary,
+                    color = SettingsLook.text2,
                     style = MaterialTheme.typography.labelMedium
                 )
             }
@@ -163,20 +158,20 @@ private fun NavigationVolumeRow(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(percent = 50))
-                    .background(MangoSurfaceHigh)
+                    .background(SettingsLook.surfaceHigh)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(volume.coerceIn(0f, 1f))
                         .fillMaxHeight()
-                        .background(ArcAccent)
+                        .background(SettingsLook.accent)
                 )
             }
             if (focused) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "LEFT / RIGHT to adjust",
-                    color = TextTertiary,
+                    color = SettingsLook.text3,
                     style = MaterialTheme.typography.labelSmall
                 )
             }

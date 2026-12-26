@@ -6646,3 +6646,25 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** subtitles that are pictures, or that say themselves where they go, do not move.
 
 **Issues fixed:** the "How it works" button that did nothing.
+
+## Post-Milestone-208 -- TV: Who's watching, Settings as tiles, and one sign-in page
+
+**Status:** Done on a branch, built and unit-tested; not merged and not run on a real Fire TV.
+
+**Context:** Eighth and last group of bringing the TV app in line with the web app's new design (`docs/PARITY.md` in ArcTV-Web: the sign-in page, "Who's watching?", the Settings tiles, "Forgot your password?" and the privacy policy). Who's watching and Settings are for the Modern layout; with Original chosen they look as in 0.7.1. The sign-in page is the same in both, as on the web.
+
+**Changes:**
+- `ProfilesPage.kt`, `ProfileWindows.kt`, `AvatarTone.kt` (new): a card per profile in the colours of its picture, and the PIN and the profile's form as windows over the page. `ProfilesScreen` chooses between this and the old page.
+- `SettingsHub.kt` (new): the tiles, each with what is chosen now, and the frame of the page a tile opens. Back returns to the tile. `SettingsLook.kt` (new) has the colours of both layouts, so the panes themselves are shared and not copied.
+- Account (both layouts) has "Privacy policy": the address and a QR code, as a TV has no browser to open it in.
+- `SignInScreen.kt` replaces `AuthStartScreen`, `AuthMethodScreen` and `PasswordSignInScreen`, three pages that asked one thing each. "Use your phone" comes first (on the web it is last), as typing with a remote is slow. What is typed stays when switching between Log In and Sign Up; the password is not in the saved state. `QrSignInScreen` keeps its own route, so it stops polling when left.
+- `PosterWall.kt` (new): the posters Home already has, decoded small, without the ones hidden by the form. "Picked for you" is left out, as the wall also shows after signing out. The old photo is removed.
+- "Too many requests" from the server is now said in plain words.
+- `TvFocusSurface` reads the focus itself rather than its interactions.
+- `PagePieces.kt` (new): the buttons, text field and windows these pages share.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. New: `ProfilesPageTest`, `SettingsHubTest` and `SignInScreenTest`, with the keys of a remote, on made-up accounts. The pictures are desktop renders. Not tested: a real sign-in or a real scan, the Fire TV's on-screen keyboard over the fields, the whole way through the app's navigation on a device, and speed on a Fire TV Stick.
+
+**Issues discovered:** none in released code beyond the one fixed below.
+
+**Issues fixed:** something that had the focus from its very first moment (the only item of a page that just opened) could show no outline.

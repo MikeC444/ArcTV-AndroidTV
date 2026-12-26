@@ -28,6 +28,10 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 - Search speaks streaming! Try "netflix", or "stranger things netflix" to see right away if it's on there.
 - How do you want to watch? Pick 4K, 1080p or 720p from big tiles, press OK, and the best one plays!
 - The built-in player has a sleek new look: one floating bar, a bright picture, and subtitles that move out of the way!
+- Who's watching? Every profile now glows in its own colours, on a page as good-looking as the rest!
+- Settings is now one page of bright tiles that show what you've chosen, right at a glance.
+- Signing in is a breeze: scan a code with your phone, or log in and sign up on one beautiful page.
+- Forgot your password? Scan a code right from the sign-in page and pick a new one on your phone.
 - Hold OK on any poster, or press Menu on your remote, for a sleek new menu right beside it.
 - Trailers now play right inside the poster, with sound! Prefer quiet? Switch them or their sound off in Settings, Home Rows.
 - A fresh top bar on every page: your profile on the left, search up front, and a pill that glides with your remote.

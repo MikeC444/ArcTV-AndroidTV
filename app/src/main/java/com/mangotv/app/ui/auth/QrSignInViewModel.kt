@@ -31,7 +31,7 @@ sealed interface QrUiState {
  * one if the current one expires while still waiting — the "QR
  * expiration"/"QR refresh" requirements, satisfied without the user ever
  * having to do anything. [intent] ("login" or "register") is display-only
- * — see AuthStartScreen's kdoc — and never sent to the backend, since the
+ * and never sent to the backend, since the
  * QR session itself doesn't have or need a notion of which one this is.
  *
  * Milestone 11: a completed QR session no longer authenticates

@@ -66,6 +66,10 @@ fun MangoButton(
     // scale-up (the "blue outline looks cut out" bug). The focus ring itself is never faded. The gradient fill of FILLED is not faded.
     dimmed: Boolean = false
 ) {
+    if (LocalModernLook.current) return PillButton(
+        text, onClick, modifier, icon = icon, white = style != MangoButtonStyle.GLASS, height = if (compact) 36.dp else 42.dp, dimmed = dimmed, clickSound = clickSound,
+        focusRequester = focusRequester, focusUp = focusUp, focusDown = focusDown, focusLeft = focusLeft, bringIntoViewOnFocus = bringIntoViewOnFocus
+    )
     val dim = if (dimmed) DIMMED_ALPHA else 1f
     val baseContentColor = backgroundOverride?.let { Color.Black } ?: when (style) {
         MangoButtonStyle.FILLED -> MangoBackground

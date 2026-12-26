@@ -160,11 +160,9 @@ Why this shape, specifically:
 
 ### 3.2 Direct sign-in (typed on the Fire TV remote)
 
-Reached by way of `AuthMethodScreen` (`auth/method/{intent}`) — the screen
-`AuthStartScreen`'s Log In/Sign Up buttons both lead to now, asking
-"Scan a QR Code" or "Type on My Remote" before committing to either path.
-Choosing the latter takes a user who doesn't want to involve a phone at
-all to `PasswordSignInScreen`/`PasswordSignInViewModel`, which
+On the sign-in page itself: `SignInScreen` (`auth/start`) has Log In and
+Sign Up as two tabs of one form, and "Use your phone" above it, which opens
+the QR code (`auth/qr/{intent}`). `SignInScreen`/`PasswordSignInViewModel`
 call the `/auth/register` and `/auth/login` endpoints directly — the same
 endpoints `authService.register`/`.login` expose, built on the identical
 `insertUser`/`verifyCredentials` helpers the activation page's own
@@ -191,16 +189,12 @@ response — no polling, no second device, no QR token in between.
 
 Why this is additive rather than a replacement:
 
-- **The QR flow stays exactly as it was.** `AuthStartScreen`'s "Log In"/
-  "Sign Up" buttons still exist and still ultimately reach the exact same
-  `QrSignInScreen`; `AuthMethodScreen` sits in front of both paths as a
-  chooser, not a modification of either one.
-- **The `intent` argument threads through unchanged.** `AuthMethodScreen`
-  passes the same "login"/"register" string it received straight through
-  to whichever path is chosen (`auth/qr/{intent}` or
-  `auth/password/{intent}`) — it only ever decides which headline that
-  next screen shows, never any actual behavior; see
-  `MangoRoutes.authMethod`'s kdoc.
+- **The QR flow stays exactly as it was.** "Use your phone" reaches the
+  same `QrSignInScreen`, on a route of its own so polling stops when it is
+  left.
+- **The `intent` argument is display-only.** "login" or "register" (which
+  tab the form was on) only decides the QR page's heading, never any
+  actual behavior; see `MangoRoutes.authQr`'s kdoc.
 - **Client-side validation is deliberately loose.** `validateCredentials()`
   (a plain, unit-tested top-level function) only catches obvious typos —
   a missing `@`, no domain dot, a too-short password — before spending a

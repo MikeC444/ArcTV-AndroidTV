@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,12 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangotv.app.MangoTvApplication
 import com.mangotv.app.data.layout.LayoutChoice
 import com.mangotv.app.ui.components.TvFocusSurface
+import com.mangotv.app.ui.components.focusSoon
 import com.mangotv.app.ui.theme.MangoBackground
-import com.mangotv.app.ui.theme.MangoSurface
-import com.mangotv.app.ui.theme.MangoSurfaceHigh
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
-import com.mangotv.app.ui.theme.TextTertiary
 
 private class LayoutOption(val choice: LayoutChoice, val title: String, val text: String)
 
@@ -57,21 +55,32 @@ private val Options = listOf(
     LayoutOption(LayoutChoice.ORIGINAL, "Original", "The classic Arc TV: a full-width picture at the top, and rows of posters with their names underneath.")
 )
 
+private var justChosen = false
+
 /** Settings > Layout: the modern pages or the ones before them. The change shows at once, starting with the bar at the top. */
 @Composable
 fun ColumnScope.LayoutSettingsContent(navFocusRequester: FocusRequester, contentFocusRequester: FocusRequester, sidebarFocusRequester: FocusRequester) {
     val context = LocalContext.current
     val repository = remember { (context.applicationContext as MangoTvApplication).container.layoutPreferencesRepository }
     val choice by repository.choice.collectAsStateWithLifecycle()
+    // Choosing the other layout draws Settings anew in that one: the remote stays on the card that was pressed.
+    val second = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (justChosen) (if (choice == Options[0].choice) contentFocusRequester else second).focusSoon()
+        justChosen = false
+    }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(SettingsListPadding)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Options.forEachIndexed { index, option ->
                 LayoutCard(
                     option = option,
                     chosen = option.choice == choice,
-                    onClick = { repository.set(option.choice) },
+                    onClick = {
+                        justChosen = option.choice != choice
+                        repository.set(option.choice)
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    focusRequester = if (index == 0) contentFocusRequester else null,
+                    focusRequester = if (index == 0) contentFocusRequester else second,
                     focusUp = navFocusRequester,
                     focusLeft = if (index == 0) sidebarFocusRequester else null
                 )
@@ -79,7 +88,7 @@ fun ColumnScope.LayoutSettingsContent(navFocusRequester: FocusRequester, content
         }
         Text(
             text = "You can switch back at any time. This is kept on this TV only.",
-            color = TextTertiary,
+            color = SettingsLook.text3,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 14.dp)
         )
@@ -93,7 +102,7 @@ private fun LayoutCard(option: LayoutOption, chosen: Boolean, onClick: () -> Uni
         modifier = modifier.semantics { selected = chosen },
         shape = RoundedCornerShape(14.dp),
         focusedScale = 1.03f,
-        backgroundColor = if (chosen) MangoSurfaceHigh else MangoSurface,
+        backgroundColor = if (chosen) SettingsLook.surfaceHigh else SettingsLook.surface,
         borderColor = TextPrimary,
         borderWidth = 2.5.dp,
         focusRequester = focusRequester,
@@ -105,13 +114,13 @@ private fun LayoutCard(option: LayoutOption, chosen: Boolean, onClick: () -> Uni
             Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(option.title, color = TextPrimary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Box(
-                    Modifier.size(22.dp).then(if (chosen) Modifier.background(Color.White, CircleShape) else Modifier.border(2.dp, TextTertiary, CircleShape)),
+                    Modifier.size(22.dp).then(if (chosen) Modifier.background(Color.White, CircleShape) else Modifier.border(2.dp, SettingsLook.text3, CircleShape)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (chosen) Icon(Icons.Filled.Check, contentDescription = "Chosen", tint = MangoBackground, modifier = Modifier.size(15.dp))
                 }
             }
-            Text(option.text, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(option.text, color = SettingsLook.text2, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

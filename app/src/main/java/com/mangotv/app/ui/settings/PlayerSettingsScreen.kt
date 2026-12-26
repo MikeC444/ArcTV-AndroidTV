@@ -22,7 +22,6 @@ import com.mangotv.app.data.torrent.TorrentStorageLimit
 import com.mangotv.app.ui.player.DevicePlayerPrefs
 import com.mangotv.app.ui.player.PreferredPlayer
 import com.mangotv.app.ui.theme.TextPrimary
-import com.mangotv.app.ui.theme.TextSecondary
 
 /**
  * Settings > Player: which player a title opens in the first time (VLC's engine unless changed). Kept on this device only. A title
@@ -52,7 +51,7 @@ fun ColumnScope.PlayerSettingsContent(
         item(key = "description") {
             Text(
                 text = "The player a title opens in the first time. Pick another from the player's Choose Player button and that title remembers it.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -82,7 +81,7 @@ fun ColumnScope.PlayerSettingsContent(
         item(key = "note") {
             Text(
                 text = "VLC plays almost any file but has simpler controls. The built-in player has the full controls, next episode and surround settings.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp)
             )
@@ -98,7 +97,7 @@ fun ColumnScope.PlayerSettingsContent(
         item(key = "torrent-buffer-description") {
             Text(
                 text = "How far ahead of the picture a torrent is fetched. A larger buffer rides out slow patches but uses more storage and data.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -125,7 +124,7 @@ fun ColumnScope.PlayerSettingsContent(
         item(key = "torrent-storage-description") {
             Text(
                 text = "The most temporary space one torrent may use. Played data is dropped to stay under it, and it is all deleted when you stop watching.",
-                color = TextSecondary,
+                color = SettingsLook.text2,
                 style = MaterialTheme.typography.bodySmall
             )
         }
