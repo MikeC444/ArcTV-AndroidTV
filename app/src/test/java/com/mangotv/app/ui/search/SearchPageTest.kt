@@ -324,6 +324,11 @@ class SearchPageTest {
         assertTrue(wall[9].id in opened.last())
         leaveAndReturn()
         isOnName(wall[9])
+        // another search starts at its best match, though the picture the remote was on is in it too
+        press(Key.DirectionUp, 10)
+        change { state = found().copy(query = "dune 2") }
+        press(Key.DirectionRight, 2)
+        isOnPicture(com.mangotv.app.data.search.inOneList("dune 2", listOf(emptyList(), movies, shows))[0])
     }
 
     @Test
@@ -353,7 +358,6 @@ class SearchPageTest {
         assertTrue(exists("On Netflix") && exists("Other matches"))
         press(Key.DirectionRight, 3) // past the button that clears the field
         isOnPicture(things[1])
-        save("service")
         press(Key.DirectionDown)
         isOnPicture(others[1])
         press(Key.DirectionDown)
@@ -362,6 +366,14 @@ class SearchPageTest {
         isOnPicture(things[1])
         press(Key.DirectionUp)
         focusIsOn("Search")
+        // for the picture: divided as the server really answered
+        val where = folder?.let { json.decodeFromString<Map<String, String>>(File(it, "things-where.json").readText()) } ?: return
+        val (here, rest) = com.mangotv.app.data.search.inOneList("stranger things", listOf(emptyList(), real("things-movie")!!, real("things-series")!!)).partition { where[it.id] == "here" }
+        change { state = answer.copy(service = ServiceAnswer("netflix", "Netflix", listOf(SearchSection("On Netflix", here), SearchSection("Other matches", rest)), credit = answer.service!!.credit)) }
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, 2)
+        isOnPicture(things[1]) // where it was last
+        save("service")
     }
 
     @Test

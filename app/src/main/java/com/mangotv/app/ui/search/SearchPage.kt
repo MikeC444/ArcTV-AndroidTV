@@ -290,10 +290,11 @@ internal fun SearchPageContent(
         withFrameNanos { }
         side.go(entries.getOrNull(side.index.coerceAtMost(entries.lastIndex))?.key ?: FIELD)
     }
-    // Another search: its results from the top
+    // Another search: its results from the top, and right goes to the first of them
     LaunchedEffect(results?.query, state is SearchUiState.Idle) {
         if (partThen == Part.PANE || atRight) return@LaunchedEffect
         row = null
+        spot = null
         list.scrollToItem(0)
     }
     // The line over the one with the remote stays in sight, so it is clear that there is more that way
