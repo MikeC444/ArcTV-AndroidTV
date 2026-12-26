@@ -16,6 +16,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import com.mangotv.app.BuildConfig
 import java.io.ByteArrayInputStream
 import org.json.JSONArray
 
@@ -52,7 +54,9 @@ class TrailerPlayer(private val context: Context) {
 
     /** Starts the first of [ids] that plays, in [holder]. [onEvent] hears about this trailer only, never about an earlier one. False when it can't be tried now. */
     fun play(holder: ViewGroup, ids: List<String>, sound: Boolean, onEvent: (Event) -> Unit): Boolean {
-        if (ids.isEmpty() || broken || memoryIsLow()) return false
+        if (ids.isEmpty()) return false
+        if (broken) return false.also { explain("this device can't play them (its web view is missing or keeps stopping)") }
+        if (memoryIsLow()) return false.also { explain("this device is short of memory") }
         main.removeCallbacks(releaseWhenIdle)
         val view = webView ?: create() ?: return false
         (view.parent as? ViewGroup)?.takeIf { it !== holder }?.removeView(view)
@@ -94,6 +98,12 @@ class TrailerPlayer(private val context: Context) {
         if (pageReady) webView?.evaluateJavascript(script, null) else pending = script
     }
 
+    /** Why there is no trailer. In the log, and in a debug build on the screen as well: on Home a trailer that does not play is otherwise just a picture that stays. */
+    fun explain(reason: String) {
+        Log.i(TAG, "No trailer: $reason")
+        if (BuildConfig.DEBUG) Toast.makeText(context, "No trailer: $reason", Toast.LENGTH_LONG).show()
+    }
+
     private fun memoryIsLow(): Boolean {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
         return ActivityManager.MemoryInfo().also(manager::getMemoryInfo).lowMemory
@@ -128,12 +138,13 @@ class TrailerPlayer(private val context: Context) {
     }
 
     private inner class Bridge {
-        // Called by the page on a thread of the web view's own. Its words are only ever compared with the three known ones.
+        // Called by the page on a thread of the web view's own. Its words are only compared with the known ones, or shown as they are.
         @JavascriptInterface
         fun post(message: String) {
             main.post {
                 val (from, what) = message.split(":", limit = 2).takeIf { it.size == 2 } ?: return@post
                 if (from != token.toString()) return@post
+                if (what.startsWith("why ")) return@post explain(what.removePrefix("why ").take(120))
                 when (what) {
                     "playing" -> listener?.invoke(Event.PLAYING)
                     "ended" -> listener?.invoke(Event.ENDED)
@@ -166,6 +177,7 @@ class TrailerPlayer(private val context: Context) {
                 val tell = listener
                 release()
                 deaths++
+                explain("the web view stopped")
                 if (deaths >= MAX_DEATHS) broken = true
                 tell?.invoke(Event.FAILED)
             }

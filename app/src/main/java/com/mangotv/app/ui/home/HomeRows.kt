@@ -613,7 +613,7 @@ private fun BoxScope.PanelTrailer(content: Content, details: PanelDetails?, size
                 withTimeoutOrNull(8_000) { snapshotFlow { known }.filterNotNull().first().trailerIds }.orEmpty()
             }
             if (listed.isNotEmpty() && plays(listed)) return@LaunchedEffect
-            val looked = trailers.find(content) ?: return@LaunchedEffect
+            val looked = trailers.find(content) ?: return@LaunchedEffect player.explain("none was found for ${content.title}")
             if (looked !in listed.take(3)) plays(listOf(looked))
         } finally {
             tell(false)

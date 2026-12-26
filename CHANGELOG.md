@@ -6687,3 +6687,17 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 **Issues discovered:** a debug build calls itself 0.1.0, so the server does not list the Streaming Catalogs addon to it (0.7.0 and up) and Home has no streaming tiles, unless the account is a developer's. A release is not affected.
 
 **Issues fixed:** "Who's watching?": the outline of the card the remote comes to was cut off while the card was still lighting up. Home: the ring around Play was cut off at the left and the foot while the card was opening. Both had the same cause: a layer that is see-through is cut off at its own edges, and the outline was outside them. Apple TV+: down from the large pictures the wall came too far up and then back down; the first posters are just below the screen there, and the page jumped to them before it went to the heading.
+
+## Post-Milestone-210 -- TV: say why a trailer does not play
+
+**Status:** Done on a branch. The cause of the owner's report is not known yet.
+
+**Context:** The owner reported that trailers do not work. A trailer on Home that does not play left no trace: the picture stays.
+
+**Changes:** `TrailerPlayer.explain` puts the reason in the log (tag `TrailerPlayer`), and in a debug build on the screen too: YouTube's error number for each video tried, not started in time, YouTube out of reach, no trailer found, little memory, no web view. `trailer_player.html` also gives up when YouTube's script or player never loads; before, it waited for ever.
+
+**Tests performed:** `:app:assembleDebug` and the whole unit test suite. The page in desktop Chromium: without a network, and against YouTube.
+
+**Issues discovered:** YouTube refuses the network this was made on ("Sign in to confirm you're not a bot"), also for the web app's way of embedding, so whether trailers play cannot be tested there.
+
+**Issues fixed:** None yet for trailers that do not play.
