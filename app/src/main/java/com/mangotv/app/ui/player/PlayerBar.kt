@@ -111,7 +111,7 @@ internal val CardAboveBar = Modifier.padding(end = 16.dp, bottom = 76.dp)
 internal fun barText(size: Float, line: Float = size * 1.3f): TextStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = size.sp, lineHeight = line.sp)
 
 /**
- * The controls of the modern layout, the same over both players: what is playing at the top left, and one floating bar with the timeline over its buttons. The
+ * The built-in player's controls in the modern layout (VLC's player keeps its own in both layouts): what is playing at the top left, and one floating bar with the timeline over its buttons. The
  * picture stays bright. The bar's left end, where the web app has the volume, says what the button the remote is on does.
  *
  * With the remote: left and right move along the buttons; up goes to the timeline, where left and right move through the video (hold to go on) and OK is Play or

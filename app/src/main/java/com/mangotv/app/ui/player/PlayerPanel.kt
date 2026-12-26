@@ -75,7 +75,7 @@ import com.mangotv.app.ui.theme.MangoDimens
 /** One of a menu's choices (a language, a quality, a player). */
 internal class MenuChoice(val name: String, val chosen: Boolean, val note: String? = null, val onChoose: () -> Unit)
 
-/** What the menus over the bar show and do; each player fills it in for itself. A list that is empty is left out of Settings. */
+/** What the menus over the bar show and do. A list that is empty is left out of Settings. */
 internal class PlayerMenus(
     val quality: List<MenuChoice> = emptyList(),
     val subtitles: List<MenuChoice> = emptyList(),
@@ -87,9 +87,8 @@ internal class PlayerMenus(
     val onAutoplayNext: (Boolean) -> Unit,
     val skipIntro: Boolean,
     val onSkipIntro: (Boolean) -> Unit,
-    /** Null when this player takes it from the app's own settings only. */
-    val passthrough: Boolean? = null,
-    val onPassthrough: (Boolean) -> Unit = {},
+    val passthrough: Boolean,
+    val onPassthrough: (Boolean) -> Unit,
     val showRemaining: Boolean,
     val onShowRemaining: (Boolean) -> Unit,
     val info: List<Pair<String, String>>,
@@ -117,10 +116,10 @@ internal fun sourceInfo(stream: Stream, player: String, audioTracks: Int, subtit
     add("Player" to player)
 }
 
-/** The ways to play a source; choosing another one goes there at once. */
-internal fun playerChoices(now: PlayerChoiceOption, vlc: Boolean, other: Boolean, play: (PlayerChoiceOption) -> Unit): List<MenuChoice> = listOfNotNull(
-    MenuChoice("Built-in", now == PlayerChoiceOption.BUILT_IN, "Arc TV's own player") { play(PlayerChoiceOption.BUILT_IN) },
-    if (vlc) MenuChoice("VLC", now == PlayerChoiceOption.VLC, "Plays formats the built-in one can't") { play(PlayerChoiceOption.VLC) } else null,
+/** The ways to play a source, from the built-in player; choosing another one goes there at once. */
+internal fun playerChoices(vlc: Boolean, other: Boolean, play: (PlayerChoiceOption) -> Unit): List<MenuChoice> = listOfNotNull(
+    MenuChoice("Built-in", true, "Arc TV's own player") { play(PlayerChoiceOption.BUILT_IN) },
+    if (vlc) MenuChoice("VLC", false, "Plays formats the built-in one can't") { play(PlayerChoiceOption.VLC) } else null,
     if (other) MenuChoice("Another app", false, "Leaves Arc TV") { play(PlayerChoiceOption.EXTERNAL) } else null
 )
 
@@ -201,7 +200,7 @@ private fun lines(view: PlayerOverlay, m: PlayerMenus): List<Line> {
             opens(Icons.Filled.Speed, "Playback speed", if (m.speed == 1f) "Normal" else formatSpeed(m.speed), PlayerOverlay.PLAYBACK_SPEED),
             m.autoplayNext?.let { switch(Icons.Filled.PlayCircle, "Autoplay next episode", it, m.onAutoplayNext) },
             switch(Icons.Filled.FastForward, "Skip intro", m.skipIntro, m.onSkipIntro),
-            m.passthrough?.let { switch(Icons.Filled.Speaker, "Audio passthrough", it, m.onPassthrough) },
+            switch(Icons.Filled.Speaker, "Audio passthrough", m.passthrough, m.onPassthrough),
             switch(Icons.Filled.Schedule, "Show time left", m.showRemaining, m.onShowRemaining),
             opens(Icons.Filled.Info, "Source info", null, PlayerOverlay.SOURCE_INFO),
             if (m.players.isNotEmpty()) opens(Icons.Filled.SmartDisplay, "Choose player", m.players.now(""), PlayerOverlay.PLAYER_CHOICE) else null,

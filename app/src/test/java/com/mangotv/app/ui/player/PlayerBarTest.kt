@@ -73,7 +73,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The modern player's bar and panels, moved around with the keys of a remote: in the built-in player's own screen (with no video: a desktop has none), and by
- * themselves over a still picture, as either player shows them. Pictures with -PposterDir and -PscreenshotOut (a desktop render, not a TV's).
+ * themselves over a still picture, as that screen shows them. Pictures with -PposterDir and -PscreenshotOut (a desktop render, not a TV's).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -145,7 +145,7 @@ class PlayerBarTest {
     private var chosen by mutableStateOf("English")
     private val pressed = ArrayList<String>()
 
-    /** The bar and its panels by themselves, as VLC's screen has them. */
+    /** The bar and its panels by themselves. */
     private fun bar() = show {
         val focus = androidx.compose.runtime.remember { BarSpot.entries.associateWith { FocusRequester() } }
         val times = androidx.compose.runtime.remember { BarTimes().apply { position = 1_104_000; length = 3_322_000; buffered = 1_400_000 } }
@@ -170,8 +170,8 @@ class PlayerBarTest {
                 view,
                 PlayerMenus(
                     quality = listOf(MenuChoice("Auto", true) {}, MenuChoice("1080p", false) {}), subtitles = (listOf("Off", "English", "Spanish") + List(24) { "Language $it \u00B7 OpenSubtitles" }).map { MenuChoice(it, it == chosen) { chosen = it; panels = panels.dropLast(1) } },
-                    audio = listOf(MenuChoice("English \u2014 5.1", true) {}, MenuChoice("Spanish \u2014 5.1", false) {}), speed = 1f, onSpeed = {}, autoplayNext = true, onAutoplayNext = {}, skipIntro = false, onSkipIntro = {},
-                    showRemaining = true, onShowRemaining = {}, info = sourceInfo(stream, "VLC", 2, 3), players = playerChoices(PlayerChoiceOption.VLC, vlc = true, other = true) { pressed += it.name },
+                    audio = listOf(MenuChoice("English \u2014 5.1", true) {}, MenuChoice("Spanish \u2014 5.1", false) {}), speed = 1f, onSpeed = {}, autoplayNext = true, onAutoplayNext = {}, skipIntro = false, onSkipIntro = {}, passthrough = true, onPassthrough = {},
+                    showRemaining = true, onShowRemaining = {}, info = sourceInfo(stream, "Built-in", 2, 3), players = playerChoices(vlc = true, other = true) { pressed += it.name },
                     onChangeSource = { changed++ }, seasons = show.seasons, season = 1, episode = 2, onEpisode = { s, e -> next = s to e }, onOpen = { panels = panels + it }
                 )
             )
@@ -387,13 +387,13 @@ class PlayerBarTest {
         press(Key.DirectionCenter)
         press(Key.DirectionDown)
         save("settings")
-        press(Key.DirectionDown, 7)
+        press(Key.DirectionDown, 8)
         press(Key.DirectionCenter)
-        focusIsOn("VLC")
+        focusIsOn("Built-in")
         save("players")
-        press(Key.DirectionUp)
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        assertEquals("BUILT_IN", pressed.removeLast())
+        assertEquals("VLC", pressed.removeLast())
         back()
         focusIsOn("Choose player")
         press(Key.DirectionUp)

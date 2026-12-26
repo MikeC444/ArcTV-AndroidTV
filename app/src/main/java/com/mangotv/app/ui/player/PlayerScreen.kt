@@ -135,7 +135,8 @@ fun PlayerScreen(
                 season = viewModel.currentSeason,
                 episodeNumber = viewModel.currentEpisode,
                 onChangeSource = changeSource,
-                playerBuffering = vlcBuffering || playbackPhase is PlaybackPhase.Buffering
+                playerBuffering = vlcBuffering || playbackPhase is PlaybackPhase.Buffering,
+                noteAboveBar = !vlcBuffering && !isOriginalLayout()
             ) { stream ->
                 // `stream` is the source to play: an ordinary link as it is, a torrent with the engine's local address in place of its own.
                 val streamUrl = stream.url
@@ -164,12 +165,9 @@ fun PlayerScreen(
                     VlcPlaybackContent(
                         content = state.content,
                         episode = state.episode,
-                        stream = stream,
                         url = streamUrl,
                         startPositionMs = currentVlcStart,
                         preferences = preferences,
-                        onAutoplayChange = viewModel::setAutoplayNextEpisode,
-                        onSkipIntroChange = viewModel::setSkipIntroEnabled,
                         onReportProgress = viewModel::reportProgress,
                         health = health,
                         onPlaceholderVideo = viewModel::onPlaceholderVideo,
@@ -258,7 +256,7 @@ internal fun PlaybackContent(
     val audioOutput = remember { AudioOutputSettings(DevicePlayerPrefs.audioPassthrough(context), AudioChannelMode.AUTO) }
     // Always on to begin with; turned off for this playback only by the automatic retry in PlayerListenerBridge when a Dolby Vision file fails.
     val dolbyVisionSwitch = remember { DolbyVisionSwitch(true) }
-    // The modern layout has one floating bar and small panels over it, the same in both players; the original one keeps its own controls.
+    // The modern layout has one floating bar and small panels over it, the original one keeps its own controls. (VLC's player has the original ones in both.)
     val modern = !isOriginalLayout()
     val exoPlayer = remember { buildExoPlayer(context, preferences, audioOutput, dolbyVisionSwitch, isLocalTorrentUrl(stream.url)) }
     val uiSoundPlayer = LocalUiSoundPlayer.current
@@ -750,7 +748,7 @@ internal fun PlaybackContent(
                 // (its own list navigation/selection) — don't fight it with
                 // the player's own global seek/reveal shortcuts.
                 if (activeOverlay != null) return@onPreviewKeyEvent false
-                // Modern: with the bar hidden LEFT / RIGHT move through the video straight away (as VLC's engine does); the error page keeps its own keys.
+                // Modern: with the bar hidden LEFT / RIGHT move through the video straight away (as in VLC's player); the error page keeps its own keys.
                 if (modern && phase is PlaybackPhase.Error) return@onPreviewKeyEvent false
                 val movesAtOnce = modern && !controlsVisible && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)
                 // Any D-pad direction, or a confirm press, wakes the controls
@@ -1026,7 +1024,7 @@ internal fun PlaybackContent(
                         DevicePlayerPrefs.setShowRemaining(context, it)
                     },
                     info = remember(stream, audioTracks, subtitleTracks) { sourceInfo(stream, "Built-in", audioTracks.size, subtitleTracks.count { it.trackGroup != null }) },
-                    players = if (canChoosePlayer) playerChoices(PlayerChoiceOption.BUILT_IN, vlcAvailable, remember(stream.url) { stream.url?.let { hasExternalPlayer(context, it) } == true }, ::playWith) else emptyList(),
+                    players = if (canChoosePlayer) playerChoices(vlcAvailable, remember(stream.url) { stream.url?.let { hasExternalPlayer(context, it) } == true }, ::playWith) else emptyList(),
                     onChangeSource = onChangeSource,
                     seasons = content.seasons,
                     season = episode?.seasonNumber,

@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mangotv.app.MangoTvApplication
-import com.mangotv.app.data.layout.isOriginalLayout
 import com.mangotv.app.data.model.Content
 import com.mangotv.app.data.model.Episode
 import com.mangotv.app.data.model.Stream
@@ -54,6 +53,8 @@ fun TorrentSourceHost(
     onChangeSource: () -> Unit,
     // True while the player itself is waiting for data (frozen or buffering); the torrent's "waiting" note shows only then.
     playerBuffering: Boolean,
+    // The modern bar of the built-in player is at the bottom of the screen, where the note otherwise is.
+    noteAboveBar: Boolean,
     playing: @Composable (Stream) -> Unit
 ) {
     val context = LocalContext.current
@@ -100,7 +101,7 @@ fun TorrentSourceHost(
                 val local = remember(stream.id, url) { stream.copy(url = url) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     playing(local)
-                    TorrentStallNote(current, playerBuffering)
+                    TorrentStallNote(current, playerBuffering, noteAboveBar)
                 }
             }
         }
@@ -118,12 +119,11 @@ fun TorrentSourceHost(
 
 /** A small note over the picture only while the player is frozen or buffering and the torrent is the one it is waiting on. */
 @Composable
-private fun TorrentStallNote(playback: TorrentPlayback, playerBuffering: Boolean) {
+private fun TorrentStallNote(playback: TorrentPlayback, playerBuffering: Boolean, aboveBar: Boolean) {
     if (!playerBuffering) return
     val state by playback.state.collectAsStateWithLifecycle()
     val note = (state as? TorrentStreamState.Playing)?.let { describeTorrentStall(it.stats) } ?: return
-    // (over the bar in the modern layout, which is at the bottom of the screen)
-    val place = if (isOriginalLayout()) Modifier.padding(24.dp) else Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = BarTop + 8.dp)
+    val place = if (aboveBar) Modifier.padding(start = MangoDimens.ScreenPaddingHorizontal, bottom = BarTop + 8.dp) else Modifier.padding(24.dp)
     Box(modifier = Modifier.fillMaxSize().then(place), contentAlignment = Alignment.BottomStart) {
         Text(
             text = note,
