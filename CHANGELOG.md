@@ -6671,13 +6671,13 @@ The footer note is plain text again (equal-height plan cards already stop Down j
 
 ## Post-Milestone-209 -- TV: fixes from the first try of the new design
 
-**Status:** Done on a branch, built and unit-tested; on main, except how Home's posters open and the thumbs in Recommendations, which are on a branch.
+**Status:** Done on a branch, built and unit-tested; on main, except that Home's posters wait a whole second, which is on a branch.
 
 **Context:** The owner ran the new design (Post-Milestones 201 to 208) from Android Studio and asked for these. All are in the Modern layout.
 
 **Changes:**
 - Home's featured card is wider (26 dp from the sides instead of 56; its writing now starts where the rows do) and taller. Of the row under it only the top shows, so the streaming tiles are one press away instead of in full view. Its logo is a little larger.
-- Home's posters wait 0.6 s before they open (it was 0.17) and take 0.74 s for it (it was 0.3). The wide picture is fetched while they wait, and for at most 0.7 s more. The room for the description stays while the remote moves along a row, so the rows below do not fold up and down each time.
+- Home's posters wait 1 s before they open (it was 0.17; 0.6 was tried first) and take 0.74 s for it (it was 0.3). The wide picture is fetched while they wait, and for at most 0.7 s more. The room for the description stays while the remote moves along a row, so the rows below do not fold up and down each time.
 - A title's page: the left column is 30 dp from the side instead of 56, and the picture or episodes have the room.
 - Movies, TV Shows and My List: a poster's name and facts rise from behind its lower edge. They were meant to fade in, but the animation was made with its end value and so never ran.
 - Prime Video's page: the large picture has a white outline while the remote is on Play or More info.

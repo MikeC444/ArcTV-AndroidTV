@@ -115,7 +115,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long the remote rests on a poster before it opens, so running along a row does not set every poster off. */
-private const val OPEN_MS = 600L
+private const val OPEN_MS = 1000L
 
 /** Its wide picture is fetched this long before, and waited for this long after, so that it is there when the poster opens. */
 private const val READY_MS = 400L

@@ -139,7 +139,7 @@ class HomeRemoteTest {
         settle()
     }
 
-    private fun settle(millis: Long = 2100) { // (a poster waits, and longer for a picture that does not come, and then opens)
+    private fun settle(millis: Long = 2600) { // (a poster waits, and longer for a picture that does not come, and then opens)
         rule.mainClock.advanceTimeBy(millis)
         rule.waitForIdle()
     }
@@ -252,8 +252,8 @@ class HomeRemoteTest {
         fun width() = (frame().right - frame().left).value
         for (key in listOf(Key.DirectionRight, Key.DirectionRight, Key.DirectionLeft)) {
             rule.onRoot().performKeyInput { pressKey(key) }
-            step(500)
-            assertEquals("half a second later it is still a poster", sizes.panelWidth.value, width(), 1f)
+            step(900)
+            assertEquals("nearly a second later it is still a poster", sizes.panelWidth.value, width(), 1f)
             repeat(20) { Thread.sleep(8); looper.idle() }
             val seen = ArrayList<Pair<Int, Boolean>>()
             repeat(75) { step(16); seen += width().toInt() to red() }
