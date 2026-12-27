@@ -14,8 +14,7 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
-- No more grey screens! Fire TVs now keep the picture up instead of playing trailers by themselves.
-- Want to try trailers anyway? Turn them on in Settings, Home Rows.
+- Bug fixes.
 
 ## 0.8.0
 
