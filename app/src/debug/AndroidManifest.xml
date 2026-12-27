@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test versions only. adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity -->
+        <activity
+            android:name=".debug.TrailerTestActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.MangoTV" />
+    </application>
+</manifest>

@@ -6715,15 +6715,16 @@ The same for a trailer that comes along, also with a slow page, another film's p
 
 ## Post-Milestone-211 -- TV: trailers wait to be turned on on Amazon's devices
 
-**Status:** On main, not released. Unit-tested. Not tried on a real Fire TV yet.
+**Status:** On main, not released; the test page is on a branch. The owner's Firestick keeps the picture with trailers off. With them on it plays their sound and shows no picture.
 
 **Context:** After 0.8.0 the owner saw only a grey screen where trailers should play, on a real Firestick. The page fades the film's picture away only after YouTube's player says that it plays, so the player runs and its picture is not drawn. Others report the same since about 11 October 2026 for apps that use Amazon's web view, YouTube's embedded player too (community.amazondeveloper.com/t/29748): the video says it plays, the picture is black, white or frosted. Amazon passed it on internally; there is no cause, fix or confirmed way around it. That it is the same fault on the owner's Firestick is very likely, not proven.
 
 **Changes:**
 - `trailersMayStayGrey` (the maker is Amazon): "Autoplay trailers" is off there until someone turns it on. A choice already made is kept. Everywhere else it stays on.
 - Settings, Home Rows says so under the switch on those devices.
+- Test versions only (`app/src/debug`, in no release): `TrailerTestActivity` plays one trailer in nine ways (as now, bare, cropped, rounded, see-through, in a window of its own, after another video, as a hardware layer, YouTube's page alone), to see on a real Fire TV which of them have a picture. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right.
 
-**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite.
+**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite. The test page: its keys, that only the ways that need it change the trailer page, both changed pages in desktop Chromium, and that the release manifest has none of it.
 
 **Issues discovered:** the app can't tell that the picture is missing: YouTube's page is closed to it. The checks before 0.8.0 were on Google's web view only.
 
