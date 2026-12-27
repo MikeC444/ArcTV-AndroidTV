@@ -89,6 +89,7 @@ import com.mangotv.app.ui.components.WideTileCorner
 import com.mangotv.app.ui.components.limitVerticalKeyRepeat
 import com.mangotv.app.ui.components.metahub
 import com.mangotv.app.ui.home.TopNavBar
+import com.mangotv.app.ui.home.TrailerWindow
 import com.mangotv.app.ui.home.glideToStart
 import com.mangotv.app.ui.plus.PICKED_ASK
 import com.mangotv.app.ui.plus.PlusAskDialog
@@ -472,7 +473,7 @@ private fun BigPicture(content: Content, trailers: HomeTrailers?, inSight: Boole
         if (trailers != null) {
             // so wide that the black bars of a 2.39:1 trailer fall outside
             val width = maxOf(maxWidth, maxHeight * 2.39f)
-            PanelTrailer(content, content.trailerIds, DpSize(width, width * 9f / 16f), trailers, wait = TRAILER_MS, goOn = true, inSight = inSight, onPlaying = { playing = it })
+            PanelTrailer(content, content.trailerIds, DpSize(width, width * 9f / 16f), trailers, wait = TRAILER_MS, goOn = true, inSight = inSight, window = TrailerWindow(corner = PictureCorner, below = BandHeight + BandFade, cover = { StillPicture(content) }), onPlaying = { playing = it })
         }
         val shown = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "bigPicture")
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) { StillPicture(content) }

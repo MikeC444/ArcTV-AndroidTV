@@ -1,5 +1,24 @@
 package com.mangotv.app.ui.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.mangotv.app.data.model.WatchProgress
+import com.mangotv.app.data.trailer.TrailerSpot
+import com.mangotv.app.data.trailer.trailersNeedWindow
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -135,7 +154,11 @@ private const val TRAILER_MS = 800L
 private const val TRAILER_ZOOM = 1.34f
 
 private val PanelGap = 14.dp
-private val PanelShape = RoundedCornerShape(10.dp)
+private val PanelCorner = 10.dp
+private val PanelShape = RoundedCornerShape(PanelCorner)
+
+/** The white line around the poster with the remote. */
+private val PanelRing = 3.dp
 private val PanelInfoHeight = 90.dp
 private const val POSTERS_ACROSS = 5.6f
 private const val TILES_ACROSS = 6
@@ -476,7 +499,7 @@ private fun HomePanel(
         focusedScale = 1f,
         focusedElevation = 0f,
         borderColor = Color.White,
-        borderWidth = 3.dp,
+        borderWidth = PanelRing,
         backgroundColor = MangoSurface,
         onFocusChanged = onFocusChanged,
         bringIntoViewOnFocus = false
@@ -500,12 +523,7 @@ private fun HomePanel(
             )
         }
         if (wide || open || next) {
-            // solid, so that the tall poster is covered as well when the wide picture is late
-            Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = cover.value }.background(MangoSurface)) {
-                var playing by remember { mutableStateOf(false) }
-                if (open) PanelTrailer(content, content.trailerIds.ifEmpty { details?.trailerIds }, DpSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM), trailers, onPlaying = { playing = it }) else playing = false
-                // The trailer is under the picture, which fades away once it really plays (and is back the moment it ends)
-                val picture = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "panelPicture")
+            val widePicture: @Composable BoxScope.(Modifier) -> Unit = { look ->
                 FirstPicture(
                     sources = listOf(content.backdropUrl.takeIf { it != content.posterUrl }, metahub("background", content.id), details?.backdropUrl, content.posterUrl),
                     description = null,
@@ -513,17 +531,32 @@ private fun HomePanel(
                     alignment = Alignment.Center,
                     opaque = true,
                     onReady = onReady,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture.value }
+                    modifier = Modifier.fillMaxSize().then(look)
                 )
+            }
+            // solid, so that the tall poster is covered as well when the wide picture is late
+            Box(Modifier.align(Alignment.Center).requiredSize(sizes.openWidth, sizes.panelHeight).graphicsLayer { alpha = cover.value }.background(MangoSurface)) {
+                var playing by remember { mutableStateOf(false) }
+                if (open) PanelTrailer(
+                    content, content.trailerIds.ifEmpty { details?.trailerIds }, DpSize(sizes.openWidth * TRAILER_ZOOM, sizes.panelHeight * TRAILER_ZOOM), trailers,
+                    window = TrailerWindow(
+                        edge = PanelRing, corner = PanelCorner - PanelRing,
+                        cover = { widePicture(Modifier) },
+                        over = {
+                            WidePanelText(content, details, continueWatching, sizes, Modifier.fillMaxSize())
+                            PanelMarks(content.watched, progress)
+                        }
+                    ),
+                    onPlaying = { playing = it }
+                ) else playing = false
+                // The trailer is under the picture, which fades away once it really plays (and is back the moment it ends)
+                val picture = animateFloatAsState(if (playing) 0f else 1f, tween(if (playing) 600 else 200), label = "panelPicture")
+                widePicture(Modifier.graphicsLayer { alpha = picture.value })
             }
             if (wide || open) WidePanelText(content, details, continueWatching, sizes, Modifier.fillMaxSize().graphicsLayer { alpha = openness.value * openness.value })
         }
 
-        if (content.watched) {
-            Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(20.dp).background(WatchedGreen, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(13.dp))
-            }
-        }
+        PanelMarks(content.watched, progress)
         if (!open) {
             episodeLabel(progress)?.let { label ->
                 Text(
@@ -541,17 +574,27 @@ private fun HomePanel(
             // a faint light rim, so a dark poster has an edge on the dark page
             Box(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.10f), PanelShape))
         }
-        if (progress != null) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 9.dp)
-                    .height(4.dp)
-                    .background(ProgressTrack, CircleShape)
-            ) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(ProgressFill, CircleShape))
-            }
+    }
+}
+
+/** The tick of one that was watched, and how far one is that is being watched. */
+@Composable
+private fun BoxScope.PanelMarks(watched: Boolean, progress: WatchProgress?) {
+    if (watched) {
+        Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(20.dp).background(WatchedGreen, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(13.dp))
+        }
+    }
+    if (progress != null) {
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 9.dp)
+                .height(4.dp)
+                .background(ProgressTrack, CircleShape)
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(ProgressFill, CircleShape))
         }
     }
 }
@@ -609,20 +652,88 @@ fun HomeChip(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
+ * How a trailer looks where it has to play in a window on top of the page (see [trailersNeedWindow]). The page can't draw on it, so what belongs there is drawn in one more window:
+ * [cover], which hides the trailer until it plays and then fades away, and [over], which stays.
+ */
+internal class TrailerWindow(
+    /** Of the picture, left free for what the page draws around it. */
+    val edge: Dp = 0.dp,
+    val corner: Dp,
+    /** From here up is the page's bar at the top, which the trailer goes under. */
+    val below: Dp = 0.dp,
+    val cover: @Composable BoxScope.() -> Unit,
+    val over: (@Composable BoxScope.() -> Unit)? = null
+)
+
+/** The cover is there that long before the trailer's window is, and that long after, so that neither is ever seen without the other. */
+private const val COVER_LEAD_MS = 120L
+
+/** Exactly on what it is in. */
+private object OnTop : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset = anchorBounds.topLeft
+}
+
+/** Keeps the trailer's window where the picture is, and shows it when the trailer [plays]. */
+@Composable
+private fun BoxScope.WindowedTrailer(player: TrailerPlayer, box: TrailerBox?, plays: Boolean, size: DpSize, look: TrailerWindow) {
+    val density = LocalDensity.current
+    var whole by remember { mutableStateOf(IntSize.Zero) }
+    var spot by remember { mutableStateOf<TrailerSpot?>(null) }
+    Box(Modifier.matchParentSize().onSizeChanged { whole = it }.padding(look.edge).onGloballyPositioned { at ->
+        with(density) {
+            val seen = at.boundsInWindow().roundToIntRect()
+            val middle = at.positionInWindow() + Offset(at.size.width / 2f, at.size.height / 2f)
+            val trailer = IntRect((middle - Offset(size.width.toPx() / 2, size.height.toPx() / 2)).round(), IntSize(size.width.roundToPx(), size.height.roundToPx()))
+            val now = TrailerSpot(seen.copy(top = maxOf(seen.top, look.below.roundToPx())), trailer, look.corner.toPx())
+            spot = now
+            // at once, not with the next frame: it goes with the page as that is scrolled
+            if (box != null) player.place(box, now)
+        }
+    })
+    LaunchedEffect(box) { spot?.let { if (box != null) player.place(box, it) } }
+    // The menu of a poster is drawn by the page, so the trailer would lie on it
+    val shown = plays && LocalCardActionsMenu.current.target == null
+    val cover = remember { Animatable(1f) }
+    LaunchedEffect(box, shown) {
+        if (box == null) return@LaunchedEffect
+        if (!shown) return@LaunchedEffect player.show(box, false)
+        cover.snapTo(1f)
+        delay(COVER_LEAD_MS)
+        player.show(box, true)
+        delay(COVER_LEAD_MS)
+        cover.animateTo(0f, tween(600))
+    }
+    val covers by remember { derivedStateOf { cover.value > 0f } }
+    if (!shown || whole == IntSize.Zero || (!covers && look.over == null)) return
+    Popup(OnTop, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false, clippingEnabled = false)) {
+        Box(with(density) { Modifier.size(whole.width.toDp(), whole.height.toDp()) }.padding(look.edge).clip(RoundedCornerShape(look.corner))) {
+            Box(with(density) { Modifier.align(Alignment.Center).requiredSize(whole.width.toDp(), whole.height.toDp()) }) {
+                if (covers) Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover.value }) { look.cover(this) }
+                look.over?.invoke(this)
+            }
+        }
+    }
+}
+
+/**
  * The open panel's trailer: starts a moment after the panel opened and stops with it. The addon's own trailers come first and the account's look-up (the Trailer
  * button's) when it lists none or none of them plays: [listed] is null until it is known. When nothing plays at all, [onPlaying] is never called and the picture simply stays.
+ *
+ * Where it has to play in a [window] of its own, that is all done in here, and [onPlaying] is never called: the page's own picture stays, under it.
  *
  * While it is not [inSight] it is kept ready, also when its item of the list is scrolled away, and is back at once. One that was over starts again.
  */
 @Composable
-internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size: DpSize, trailers: HomeTrailers, wait: Long = TRAILER_MS, goOn: Boolean = false, inSight: Boolean = true, onPlaying: (Boolean) -> Unit) {
+internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size: DpSize, trailers: HomeTrailers, wait: Long = TRAILER_MS, goOn: Boolean = false, inSight: Boolean = true, window: TrailerWindow? = null, onPlaying: (Boolean) -> Unit) {
     val player = trailers.player ?: return
     if (!trailers.autoplay) return
     var holder by remember { mutableStateOf<TrailerBox?>(null) }
     // (one that came along from Home plays already)
     var lingered by remember { mutableStateOf(player.carries(content.id)) }
     val known by rememberUpdatedState(listed)
-    val tell by rememberUpdatedState(onPlaying)
+    val windowed = window.takeIf { player.inWindow }
+    var plays by remember { mutableStateOf(false) }
+    val tell by rememberUpdatedState(if (windowed != null) { on: Boolean -> plays = on } else onPlaying)
     val seen by rememberUpdatedState(inSight)
     LaunchedEffect(inSight) {
         if (!inSight || lingered) return@LaunchedEffect
@@ -645,6 +756,7 @@ internal fun BoxScope.PanelTrailer(content: Content, listed: List<String>?, size
     )
     // Read here, not in the effect: that runs right after the box was made and would see it before its key has changed, and so start everything twice
     val box = holder
+    if (windowed != null) WindowedTrailer(player, box, plays, size, windowed)
     var round by remember { mutableIntStateOf(0) }
     var over by remember { mutableStateOf(false) }
     var away by remember { mutableStateOf(false) }

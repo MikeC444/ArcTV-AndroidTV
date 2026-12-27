@@ -6713,19 +6713,21 @@ The same for a trailer that comes along, also with a slow page, another film's p
 
 **Issues fixed:** YouTube's pause sign and buttons were on the trailer of a film's page opened from its playing poster on Home (it was shown right after the jump to its start). A tap or a pointer on a trailer no longer brings them up either, and every trailer is kept unseen 0.3 s longer, as the last of them was still fading. Every trailer, on Home too, was started twice: the effect saw its box before its key had changed. A trailer may now come a little sooner.
 
-## Post-Milestone-211 -- TV: trailers wait to be turned on on Amazon's devices
+## Post-Milestone-211 -- TV: on Amazon's devices trailers play in a window of their own
 
-**Status:** On main, not released; the test page is on a branch. The owner's Firestick keeps the picture with trailers off. With them on it plays their sound and shows no picture.
+**Status:** On a branch, not released. (main still has the first answer to this: trailers off on Amazon's devices until turned on. This takes its place.) The kinds of window it uses were each seen to work on the owner's Firestick; the app with them not yet.
 
-**Context:** After 0.8.0 the owner saw only a grey screen where trailers should play, on a real Firestick. The page fades the film's picture away only after YouTube's player says that it plays, so the player runs and its picture is not drawn. Others report the same since about 11 October 2026 for apps that use Amazon's web view, YouTube's embedded player too (community.amazondeveloper.com/t/29748): the video says it plays, the picture is black, white or frosted. Amazon passed it on internally; there is no cause, fix or confirmed way around it. That it is the same fault on the owner's Firestick is very likely, not proven.
+**Context:** After 0.8.0 the owner's Firestick showed a grey box where trailers should play, with their sound. Others report the same of apps that use Amazon's web view since about 11 October 2026 (community.amazondeveloper.com/t/29748); there is no answer from Amazon. A test page with the same trailer shown in 19 ways, on that Firestick, showed what matters: inside the app's page it never had a picture (bare, cropped, rounded, see-through, as a hardware layer, after another video, as large as the screen), and in a window of its own always (any size, cropped, rounded, see-through until it plays, with other windows on it, moving).
 
 **Changes:**
-- `trailersMayStayGrey` (the maker is Amazon): "Autoplay trailers" is off there until someone turns it on. A choice already made is kept. Everywhere else it stays on.
-- Settings, Home Rows says so under the switch on those devices.
-- Test versions only (`app/src/debug`, in no release): `TrailerTestActivity` plays one trailer in several ways, to see on a real Fire TV which of them have a picture. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right. The first round, on the owner's Firestick: inside the page (bare, cropped, rounded, see-through, as a hardware layer, after another video) none had a picture; in a window of its own, there as large as the screen, it had. The second round tries what the app would need of such a window: its size, unseen until it plays, writing on top, moving, round corners.
+- `trailersNeedWindow` (the maker is Amazon): `TrailerPlayer` puts its web view in a `TrailerPane`, a panel window that never takes the remote's focus, instead of in the page's `TrailerBox`. Everywhere else nothing has changed.
+- The window is where the picture is: inside the white line of a poster on Home, with the same round corners, moving with the page, cut off under the top bar. It is see-through until the trailer plays, and at once when the page is left, another poster is chosen, a poster's menu opens, or the trailer ends or is put aside.
+- The page can't draw on it, so the film's picture that fades away, and on Home the logo, labels, tick and progress bar, are in one more window above it (`WindowedTrailer`, a `Popup`).
+- A trailer that comes along from Home to the film's page stays in its window, unseen.
+- Test versions only (`app/src/debug`, in no release): `TrailerTestActivity`, the second page of the two used for this. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right.
 
-**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite. The test page: its keys, where its windows are and how large, the see-through trailer page in desktop Chromium, and that the release manifest has none of it.
+**Tests performed:** `TrailerWindowTest`: Home and a film's page with a remote (where the windows are, their order, when they are seen, the menu, the next poster, the end, the way to the film's page, scrolling, nothing left behind). The test page's keys and windows, and that the release manifest has none of it. The whole unit test suite.
 
-**Issues discovered:** the app can't tell that the picture is missing: YouTube's page is closed to it. The checks before 0.8.0 were on Google's web view only.
+**Issues discovered:** the app can't tell that a picture is missing: YouTube's page is closed to it. The checks before 0.8.0 were on Google's web view only. Only one model of Fire TV was tried.
 
-**Issues fixed:** the grey screen in place of a film's picture on Home and on its page, by not playing the trailer.
+**Issues fixed:** the grey box in place of trailers on a Firestick.

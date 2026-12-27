@@ -37,6 +37,9 @@ private const val CARRY_MS = 12_000L
  * and YouTube then lays its title and pause icon over it once more.
  */
 class TrailerBox(context: Context) : FrameLayout(context) {
+    /** Where the trailer goes when it has a window of its own; the box itself then stays empty. */
+    internal var spot: TrailerSpot? = null
+
     init {
         isFocusable = false
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
@@ -74,7 +77,7 @@ val LocalTrailerPlayer = staticCompositionLocalOf<TrailerPlayer?> { null }
  *
  * Main thread only.
  */
-class TrailerPlayer(private val context: Context) {
+class TrailerPlayer(private val context: Context, /** Trailers play in a window on top of the page, see [trailersNeedWindow]. */ val inWindow: Boolean = trailersNeedWindow) {
 
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
@@ -84,6 +87,7 @@ class TrailerPlayer(private val context: Context) {
     private var listener: ((Event) -> Unit)? = null
     private val releaseWhenIdle = Runnable { release() }
     private var playsIn: TrailerBox? = null
+    private var pane: TrailerPane? = null
     private var carried: String? = null
     private val dropCarried = Runnable { if (carried != null) quiet() }
 
@@ -102,9 +106,10 @@ class TrailerPlayer(private val context: Context) {
         main.removeCallbacks(dropCarried)
         carried = null
         val view = webView ?: create() ?: return false
-        holder.take(view)
+        if (inWindow) pane?.show(false) else holder.take(view)
         view.onResume()
         playsIn = holder
+        if (inWindow) holder.spot?.let { place(holder, it) }
         token++
         listener = onEvent
         run("arcPlay($token, ${JSONArray(ids.take(MAX_TRIES))}, $volume, $goOn)")
@@ -117,11 +122,16 @@ class TrailerPlayer(private val context: Context) {
      */
     fun carry(title: String) {
         val view = webView ?: return
-        val spot = wings?.takeIf { it.isAttachedToWindow } ?: return
-        if (!pageReady || playsIn == null || view.parent !== playsIn) return
+        if (!pageReady || playsIn == null) return
         val tell = listener
-        // as large as it was: YouTube would turn the picture's quality down for a small one
-        spot.take(view, FrameLayout.LayoutParams(view.width, view.height))
+        if (inWindow) {
+            (pane ?: return).show(false)
+        } else {
+            val spot = wings?.takeIf { it.isAttachedToWindow } ?: return
+            if (view.parent !== playsIn) return
+            // as large as it was: YouTube would turn the picture's quality down for a small one
+            spot.take(view, FrameLayout.LayoutParams(view.width, view.height))
+        }
         playsIn = null
         listener = null
         token++
@@ -135,18 +145,43 @@ class TrailerPlayer(private val context: Context) {
     /** Whether the trailer of [title] is waiting for its page. */
     fun carries(title: String): Boolean = carried == title
 
-    /** What plays in [holder] went out of sight for a while: it is silent and hardly works until [back], which then shows it at once. */
-    fun away(holder: ViewGroup) {
-        if (webView?.parent === holder) run("arcAway()", after = true)
+    private fun isIn(holder: ViewGroup) = if (inWindow) playsIn === holder else webView?.parent === holder
+
+    /** In a window: [holder]'s place on the screen is [spot] (now). The trailer's window is made when it is first known, and moves along. */
+    fun place(holder: TrailerBox, spot: TrailerSpot) {
+        holder.spot = spot
+        val view = webView ?: return
+        if (!inWindow || playsIn !== holder) return
+        pane?.let { return it.move(spot) }
+        if (!holder.isAttachedToWindow || spot.frame.isEmpty) return
+        runCatching { TrailerPane(holder, view, spot) }.onSuccess { pane = it }.onFailure {
+            explain("no window for it: ${it.message}")
+            (view.parent as? ViewGroup)?.removeView(view)
+            // (not from in here: the page is being laid out)
+            val tell = listener
+            main.post { if (tell === listener) tell?.invoke(Event.FAILED) }
+        }
     }
 
-    fun back(holder: ViewGroup) {
-        if (webView?.parent === holder) run("arcBack()", after = true)
+    /** In a window: whether the trailer in [holder] can be seen. */
+    fun show(holder: TrailerBox, on: Boolean) {
+        if (inWindow && playsIn === holder) pane?.show(on)
+    }
+
+    /** What plays in [holder] went out of sight for a while: it is silent and hardly works until [back], which then shows it at once. */
+    fun away(holder: TrailerBox) {
+        if (!isIn(holder)) return
+        show(holder, false)
+        run("arcAway()", after = true)
+    }
+
+    fun back(holder: TrailerBox) {
+        if (isIn(holder)) run("arcBack()", after = true)
     }
 
     /** Stops and silences what plays in [holder], and nothing when another place has the player by now. The player itself is kept for the next poster for a while. */
-    fun stop(holder: ViewGroup) {
-        if (webView?.parent.let { it != null && it !== holder }) return
+    fun stop(holder: TrailerBox) {
+        if (if (inWindow) carried != null || (playsIn != null && playsIn !== holder) else webView?.parent.let { it != null && it !== holder }) return
         quiet()
     }
 
@@ -155,6 +190,7 @@ class TrailerPlayer(private val context: Context) {
         playsIn = null
         carried = null
         token++
+        pane?.show(false)
         val view = webView ?: return
         run("arcStop()")
         main.removeCallbacks(releaseWhenIdle)
@@ -173,6 +209,8 @@ class TrailerPlayer(private val context: Context) {
         token++
         pending = null
         pageReady = false
+        pane?.remove()
+        pane = null
         webView?.let { view ->
             webView = null
             (view.parent as? ViewGroup)?.removeView(view)
@@ -198,7 +236,7 @@ class TrailerPlayer(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(): WebView? = try {
         WebView(context).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(if (inWindow) Color.TRANSPARENT else Color.BLACK)
             isFocusable = false
             isFocusableInTouchMode = false
             isVerticalScrollBarEnabled = false
@@ -243,7 +281,9 @@ class TrailerPlayer(private val context: Context) {
     private inner class PageClient : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.url.toString() != PAGE_URL) return null
-            val page = context.assets.open(PAGE_ASSET).use { it.readBytes() }
+            var page = context.assets.open(PAGE_ASSET).use { it.readBytes() }
+            // (as it was where its picture was seen on a real Firestick)
+            if (inWindow) page = page.decodeToString().replace("background: #000;", "background: transparent;").toByteArray()
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(page))
         }
 
