@@ -6715,7 +6715,7 @@ The same for a trailer that comes along, also with a slow page, another film's p
 
 ## Post-Milestone-211 -- TV: on Amazon's devices trailers play in a window of their own
 
-**Status:** On a branch, not released. (main still has the first answer to this: trailers off on Amazon's devices until turned on. This takes its place.) It plays on the owner's Firestick.
+**Status:** On main, not released. It plays on the owner's Firestick, and a film's page scrolls smoothly with it.
 
 **Context:** After 0.8.0 the owner's Firestick showed a grey box where trailers should play, with their sound. Others report the same of apps that use Amazon's web view since about 11 October 2026 (community.amazondeveloper.com/t/29748); there is no answer from Amazon. A test page with the same trailer shown in 19 ways, on that Firestick, showed what matters: inside the app's page it never had a picture (bare, cropped, rounded, see-through, as a hardware layer, after another video, as large as the screen), and in a window of its own always (any size, cropped, rounded, see-through until it plays, with other windows on it, moving).
 
