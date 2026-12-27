@@ -14,6 +14,8 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
+## 0.8.1
+
 - Bug fixes.
 
 ## 0.8.0
