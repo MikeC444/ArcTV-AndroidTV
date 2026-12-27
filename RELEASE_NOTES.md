@@ -14,6 +14,8 @@ under the new version heading and leaves a fresh empty `## Unreleased` above it.
 
 ## Unreleased
 
+## 0.8.0
+
 - A whole new layout! Home, Movies, TV Shows, Search and more have a fresh new look.
 - Prefer the classic look? Switch back to Original any time in Settings, Layout.
 - Trailers come alive! They play by themselves on Home and movie pages, at the volume you choose in Settings, Home Rows.
