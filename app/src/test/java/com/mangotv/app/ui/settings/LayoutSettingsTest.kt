@@ -2,6 +2,7 @@ package com.mangotv.app.ui.settings
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,10 +25,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mangotv.app.MangoTvApplication
 import com.mangotv.app.data.layout.LayoutChoice
 import com.mangotv.app.data.layout.LayoutPreferencesRepository
+import com.mangotv.app.data.trailer.TrailerPreferences
 import com.mangotv.app.ui.theme.MangoTvTheme
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -39,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowBuild
 
 /** Settings > Layout with the keys of a remote. With -PscreenshotOut=<file> it is also saved as pictures (a desktop render, not a picture from a TV). */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
@@ -148,6 +152,35 @@ class LayoutSettingsTest {
         rule.waitUntil(5000) { trailers.preferences.value?.loudness == 0 }
         assertEquals("the volume is kept for when the sound is back", 60, trailers.preferences.value!!.volume)
         runBlocking { trailers.setSound(true); trailers.changeVolume(100) }
+    }
+
+    /** Whether the switch of "Autoplay trailers" is on, by what is drawn: its left end, where a switch that is off has its dark ground. */
+    private fun switchIsLight(): Boolean {
+        rule.waitForIdle()
+        val at = rule.onNodeWithText("Autoplay trailers").fetchSemanticsNode().boundsInRoot
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bitmap)) }
+        return (at.top.toInt()..at.top.toInt() + 60).any { y -> (1640 until 1800).count { x -> Color.luminance(bitmap.getPixel(x, y)) > 0.8f } > 30 }
+    }
+
+    @Test
+    fun `on Amazon's devices trailers wait to be turned on`() {
+        // view models are made for the first app there was, which here is an earlier test's
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
+        ShadowBuild.setManufacturer("Amazon") // (Robolectric puts it back)
+        val trailers = app.container.trailerPreferencesRepository
+        show(SettingsCategory.HOME_ROWS)
+        rule.waitUntil(5000) { rule.onAllNodes(hasText("Some Fire TVs show a grey screen instead")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(false, trailers.preferences.value!!.autoplay)
+        assertEquals("off on the screen as well", false, switchIsLight())
+        save("-amazon")
+        runBlocking { trailers.setAutoplay(true) }
+        rule.waitUntil(5000) { trailers.preferences.value?.autoplay == true && switchIsLight() } // whose picture is fine can have them
+        runBlocking { trailers.setAutoplay(false) }
+        rule.waitUntil(5000) { trailers.preferences.value?.autoplay == false }
+        ShadowBuild.setManufacturer("Google")
+        assertEquals("elsewhere they are on from the start", true, TrailerPreferences().autoplay)
     }
 
     @Test

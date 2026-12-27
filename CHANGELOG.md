@@ -6712,3 +6712,19 @@ The same for a trailer that comes along, also with a slow page, another film's p
 **Issues discovered:** the page had one try with a player made from nothing, where Home's next poster finds it loaded; whether that is what the owner saw is not confirmed. YouTube refuses the network this was made on ("Sign in to confirm you're not a bot"), also for the web app's way of embedding, so real playback cannot be tested there. How smoothly it runs on a real Fire TV Stick is still not known, nor what the slow trailer out of sight costs it while scrolling.
 
 **Issues fixed:** YouTube's pause sign and buttons were on the trailer of a film's page opened from its playing poster on Home (it was shown right after the jump to its start). A tap or a pointer on a trailer no longer brings them up either, and every trailer is kept unseen 0.3 s longer, as the last of them was still fading. Every trailer, on Home too, was started twice: the effect saw its box before its key had changed. A trailer may now come a little sooner.
+
+## Post-Milestone-211 -- TV: trailers wait to be turned on on Amazon's devices
+
+**Status:** On a branch. Unit-tested. Not tried on a real Fire TV.
+
+**Context:** After 0.8.0 the owner saw only a grey screen where trailers should play, on a real Firestick. The page fades the film's picture away only after YouTube's player says that it plays, so the player runs and its picture is not drawn. Others report the same since about 11 October 2026 for apps that use Amazon's web view, YouTube's embedded player too (community.amazondeveloper.com/t/29748): the video says it plays, the picture is black, white or frosted. Amazon passed it on internally; there is no cause, fix or confirmed way around it. That it is the same fault on the owner's Firestick is very likely, not proven.
+
+**Changes:**
+- `trailersMayStayGrey` (the maker is Amazon): "Autoplay trailers" is off there until someone turns it on. A choice already made is kept. Everywhere else it stays on.
+- Settings, Home Rows says so under the switch on those devices.
+
+**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite.
+
+**Issues discovered:** the app can't tell that the picture is missing: YouTube's page is closed to it. The checks before 0.8.0 were on Google's web view only.
+
+**Issues fixed:** the grey screen in place of a film's picture on Home and on its page, by not playing the trailer.

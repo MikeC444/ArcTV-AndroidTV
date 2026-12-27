@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mangotv.app.data.layout.isOriginalLayout
+import com.mangotv.app.data.trailer.trailersMayStayGrey
 import com.mangotv.app.data.provider.isServiceVisible
 import com.mangotv.app.data.provider.streamingServiceById
 import com.mangotv.app.ui.components.FilterPill
@@ -209,7 +210,7 @@ fun ColumnScope.HomeRowsSettingsContent(
                     item(key = "trailers_autoplay") {
                         SwitchCard(
                             title = "Autoplay trailers",
-                            subtitle = "On a poster on Home, and on a movie's page",
+                            subtitle = if (trailersMayStayGrey) "Some Fire TVs show a grey screen instead" else "On a poster on Home, and on a movie's page",
                             checked = trailers.autoplay,
                             onToggle = { viewModel.setTrailerAutoplay(!trailers.autoplay) },
                             focusRequester = if (cards.isEmpty()) contentFocusRequester else null,

@@ -1,6 +1,7 @@
 package com.mangotv.app.data.trailer
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -19,8 +20,14 @@ import kotlinx.coroutines.withContext
 
 private val Context.trailerPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "arc_trailer_preferences")
 
-/** Settings > Home Rows: whether trailers play by themselves, whether they have sound, both on until turned off, and how loud that is, in percent of YouTube's own volume. */
-data class TrailerPreferences(val autoplay: Boolean = true, val sound: Boolean = true, val volume: Int = 100) {
+/**
+ * Since about October 2026 Amazon's web view leaves the picture of many videos grey, black or white in apps, YouTube's too, while it says that they play
+ * (community.amazondeveloper.com/t/29748, no cause or fix from Amazon yet). The page can't see that, so on Amazon's devices trailers wait to be turned on.
+ */
+val trailersMayStayGrey: Boolean get() = Build.MANUFACTURER.equals("Amazon", ignoreCase = true)
+
+/** Settings > Home Rows: whether trailers play by themselves (on until turned off, see [trailersMayStayGrey] for where not), whether they have sound, and how loud that is, in percent of YouTube's own volume. */
+data class TrailerPreferences(val autoplay: Boolean = !trailersMayStayGrey, val sound: Boolean = true, val volume: Int = 100) {
     /** What the player is given: 0 is silent. */
     val loudness: Int get() = if (sound) volume else 0
 }
@@ -32,7 +39,7 @@ class TrailerPreferencesRepository(context: Context) {
 
     /** Null until read from disk, so a trailer never starts before it is known that it may. */
     val preferences: StateFlow<TrailerPreferences?> = store.data
-        .map { TrailerPreferences(autoplay = it[AUTOPLAY] ?: true, sound = it[SOUND] ?: true, volume = (it[VOLUME] ?: 100).coerceIn(MIN_VOLUME, 100)) }
+        .map { TrailerPreferences(autoplay = it[AUTOPLAY] ?: !trailersMayStayGrey, sound = it[SOUND] ?: true, volume = (it[VOLUME] ?: 100).coerceIn(MIN_VOLUME, 100)) }
         .catch { emit(TrailerPreferences()) }
         .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.IO), SharingStarted.Eagerly, null)
 
