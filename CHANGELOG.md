@@ -6715,7 +6715,7 @@ The same for a trailer that comes along, also with a slow page, another film's p
 
 ## Post-Milestone-211 -- TV: trailers wait to be turned on on Amazon's devices
 
-**Status:** On a branch. Unit-tested. Not tried on a real Fire TV.
+**Status:** On main, not released. Unit-tested. Not tried on a real Fire TV yet.
 
 **Context:** After 0.8.0 the owner saw only a grey screen where trailers should play, on a real Firestick. The page fades the film's picture away only after YouTube's player says that it plays, so the player runs and its picture is not drawn. Others report the same since about 11 October 2026 for apps that use Amazon's web view, YouTube's embedded player too (community.amazondeveloper.com/t/29748): the video says it plays, the picture is black, white or frosted. Amazon passed it on internally; there is no cause, fix or confirmed way around it. That it is the same fault on the owner's Firestick is very likely, not proven.
 
