@@ -1,9 +1,11 @@
 package com.mangotv.app.debug
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -20,6 +23,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -27,47 +32,49 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
+import kotlinx.coroutines.delay
 
 private const val PAGE = "https://web.arctv.org/tv-trailer"
-private const val FIRST_VIDEO = "https://web.arctv.org/first-video.mp4"
 private const val VIDEO = "aqz-KE-bpKQ" // Big Buck Bunny: colourful from the start, and its makers let every site play it
 private val WIDTH = 560.dp
 private val HEIGHT = 315.dp
 private const val ZOOM = 1.34f
 
-/** The ways of showing the same trailer. Only one thing differs from [BARE] in each of those after it. */
+/** The ways of showing the same trailer. On the owner's Firestick one inside the page has sound and no picture, and one in a window of its own has both. */
 internal enum class Way(val label: String) {
-    AS_IN_THE_APP("as in the app now"),
-    BARE("bare: square, nothing behind or around it"),
-    CROPPED("bare, but larger than its frame"),
-    ROUNDED("bare, but with round corners"),
-    SEE_THROUGH("bare, on a see-through page"),
-    OWN_WINDOW("in a window of its own"),
-    SECOND_VIDEO("bare, after another small video"),
-    HARDWARE_LAYER("bare, kept as a picture by the graphics chip"),
-    YOUTUBE_ALONE("YouTube's page by itself, not inside ours")
+    FULL_WINDOW("a window as large as the screen"),
+    WINDOW("a window as large as the frame"),
+    CROPPED("a window, the trailer larger than it"),
+    UNSEEN_FIRST("a window, see-through until it plays"),
+    UNDER_A_PICTURE("a window, under an orange one until it plays"),
+    WRITING_ON_TOP("a window, with writing on top"),
+    MOVING("a window that moves"),
+    ROUND("a window with round corners"),
+    IN_THE_PAGE("no window, as large as the frame"),
+    IN_THE_PAGE_FULL("no window, as large as the screen")
 }
 
 /**
@@ -77,6 +84,10 @@ internal enum class Way(val label: String) {
 class TrailerTestActivity : ComponentActivity() {
     internal var at by mutableIntStateOf(0)
     internal var said by mutableStateOf("starting")
+    private var state by mutableStateOf("")
+
+    /** Called once when the trailer of the way on the screen is to be seen. */
+    private var onPlays: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,12 +95,15 @@ class TrailerTestActivity : ComponentActivity() {
         setContent {
             val way = Way.entries[at]
             Box(Modifier.fillMaxSize().background(Color(0xFF14305A))) {
+                if (way == Way.IN_THE_PAGE_FULL) key(way) { InPage(way) }
                 Column(Modifier.align(Alignment.TopCenter).padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${way.ordinal + 1} of ${Way.entries.size}", color = Color.White, fontSize = 34.sp)
                     Text(way.label, color = Color.White, fontSize = 18.sp)
                 }
-                Box(Modifier.align(Alignment.Center).padding(top = 36.dp).size(WIDTH, HEIGHT)) { key(way) { Shown(way) } }
-                Text("YouTube says: $said      Left / Right: another way      ${device()}", color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
+                Box(Modifier.align(Alignment.Center).padding(top = 36.dp).size(WIDTH, HEIGHT)) {
+                    key(way) { if (way == Way.IN_THE_PAGE) InPage(way) else if (way != Way.IN_THE_PAGE_FULL) InWindow(way) }
+                }
+                Text("$said, $state      Left / Right: another way      ${device()}", color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp))
             }
         }
     }
@@ -102,6 +116,7 @@ class TrailerTestActivity : ComponentActivity() {
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             said = "starting"
+            state = ""
             at = (at + step).mod(Way.entries.size)
         }
         return true
@@ -114,66 +129,117 @@ class TrailerTestActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Shown(way: Way) = when (way) {
-        // the same layers as an open poster on Home
-        Way.AS_IN_THE_APP -> Box(Modifier.fillMaxSize().graphicsLayer { shape = RoundedCornerShape(10.dp); clip = true }.clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C1C20))) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f }.background(Color(0xFF1C1C20))) {
-                Trailer(way, Modifier.align(Alignment.Center).requiredSize(WIDTH * ZOOM, HEIGHT * ZOOM))
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0f }.background(Color.Black))
+    private fun InPage(way: Way) {
+        var view by remember { mutableStateOf<WebView?>(null) }
+        AndroidView(factory = { web(it, way).also { made -> view = made } }, onRelease = { it.destroy() }, modifier = Modifier.fillMaxSize())
+        Watch(view)
+    }
+
+    /** What YouTube's player itself says, once a second. */
+    @Composable
+    private fun Watch(view: WebView?) {
+        LaunchedEffect(view) {
+            while (view != null) {
+                delay(1000)
+                view.evaluateJavascript("(function(){try{return ({'-1':'not started',0:'over',1:'playing',2:'paused',3:'loading',5:'ready'})[player.getPlayerState()]+' at '+Math.round(player.getCurrentTime())+' s'}catch(e){return 'no player yet'}})()") {
+                    if (it != null) state = it.trim('"')
+                }
             }
         }
-        Way.CROPPED -> Box(Modifier.fillMaxSize().clipToBounds()) { Trailer(way, Modifier.align(Alignment.Center).requiredSize(WIDTH * ZOOM, HEIGHT * ZOOM)) }
-        Way.ROUNDED -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) { Trailer(way, Modifier.fillMaxSize()) }
-        Way.OWN_WINDOW -> InWindow(way)
-        else -> Trailer(way, Modifier.fillMaxSize())
     }
 
-    @Composable
-    private fun Trailer(way: Way, modifier: Modifier) {
-        AndroidView(factory = { web(it, way) }, onRelease = { it.destroy() }, modifier = modifier)
-    }
-
-    /** A window that lies on top of the page's: nothing of the page is around, behind or on it. */
+    /** Windows that lie on top of the page's, where this box is: nothing of the page is around, behind or on them. */
     @Composable
     private fun InWindow(way: Way) {
         val density = LocalDensity.current
-        DisposableEffect(Unit) {
-            val view = web(this@TrailerTestActivity, way)
-            val size = with(density) { WindowManager.LayoutParams(WIDTH.roundToPx(), HEIGHT.roundToPx()) }.apply {
-                type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
-                flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-                format = PixelFormat.TRANSLUCENT
-                gravity = Gravity.CENTER
-                y = with(density) { 18.dp.roundToPx() }
-                token = window.decorView.windowToken
+        var view by remember { mutableStateOf<WebView?>(null) }
+        var place by remember { mutableStateOf<IntRect?>(null) }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { place = it.boundsInWindow().roundToIntRect() })
+        Watch(view)
+        val frame = place ?: return
+        DisposableEffect(frame) {
+            val web = web(this@TrailerTestActivity, way)
+            val holder = FrameLayout(this@TrailerTestActivity)
+            val zoom = if (way == Way.CROPPED) ZOOM else 1f
+            holder.addView(web, if (way == Way.CROPPED) FrameLayout.LayoutParams((frame.width * zoom).toInt(), (frame.height * zoom).toInt(), Gravity.CENTER).apply {
+                // (centred, a child larger than its parent hangs over evenly on every side)
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = (frame.width * (1 - zoom) / 2).toInt()
+                topMargin = (frame.height * (1 - zoom) / 2).toInt()
+            } else FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            if (way == Way.ROUND) {
+                val corner = with(density) { 16.dp.toPx() }
+                holder.outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, corner)
+                }
+                holder.clipToOutline = true
             }
-            var added = false
-            // (a way that is the first one is there before the page's own window has its token)
-            window.decorView.post { if (!isFinishing) runCatching { windowManager.addView(view, size.apply { token = window.decorView.windowToken }) }.onSuccess { added = true }.onFailure { tell(way, "no window: ${it.message}") } }
+            val where = params(if (way == Way.FULL_WINDOW) IntRect(0, 0, window.decorView.width, window.decorView.height) else frame)
+            if (way == Way.UNSEEN_FIRST) where.alpha = 0f
+            val windows = mutableListOf<View>()
+            fun put(what: View, at: WindowManager.LayoutParams) = runCatching { windowManager.addView(what, at) }.onSuccess { windows += what }.onFailure { tell(way, "no window: ${it.message}") }
+            fun take(what: View) = runCatching { windowManager.removeViewImmediate(what) }.also { windows -= what }
+            put(holder, where)
+            val writing = TextView(this@TrailerTestActivity).apply {
+                text = if (way == Way.UNDER_A_PICTURE) "The trailer is under this" else "WRITING"
+                textSize = 28f
+                setTextColor(AndroidColor.WHITE)
+                gravity = if (way == Way.UNDER_A_PICTURE) Gravity.CENTER else Gravity.BOTTOM or Gravity.START
+                if (way == Way.UNDER_A_PICTURE) setBackgroundColor(AndroidColor.rgb(200, 90, 0))
+            }
+            if (way == Way.UNDER_A_PICTURE || way == Way.WRITING_ON_TOP) put(writing, params(frame))
+            onPlays = {
+                if (way == Way.UNSEEN_FIRST && holder in windows) windowManager.updateViewLayout(holder, where.apply { alpha = 1f })
+                if (way == Way.UNDER_A_PICTURE) take(writing)
+            }
+            val slide = if (way == Way.MOVING) ValueAnimator.ofInt(0, with(density) { 120.dp.roundToPx() }).apply {
+                duration = 2500
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener { if (holder in windows) windowManager.updateViewLayout(holder, where.apply { x = frame.left + it.animatedValue as Int }) }
+                start()
+            } else null
+            view = web
             onDispose {
-                if (added) runCatching { windowManager.removeViewImmediate(view) }
-                view.destroy()
+                slide?.cancel()
+                onPlays = null
+                windows.toList().forEach { take(it) }
+                view = null
+                web.destroy()
             }
         }
+    }
+
+    private fun params(at: IntRect) = WindowManager.LayoutParams(
+        at.width, at.height, WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = at.left
+        y = at.top
+        token = window.decorView.windowToken
     }
 
     private fun tell(way: Way, what: String) {
         Log.i("TrailerTest", "${way.ordinal + 1} ${way.name}: $what")
-        if (Way.entries[at] == way) said = what
+        if (Way.entries[at] != way) return
+        said = what
+        if (what == "playing") onPlays?.invoke()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun web(context: Context, way: Way): WebView = WebView(context).apply {
-        setBackgroundColor(if (way == Way.SEE_THROUGH || way == Way.OWN_WINDOW) AndroidColor.TRANSPARENT else AndroidColor.BLACK)
+        setBackgroundColor(if (seeThrough(way)) AndroidColor.TRANSPARENT else AndroidColor.BLACK)
         isFocusable = false
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.allowFileAccess = false
         settings.allowContentAccess = false
-        if (way == Way.HARDWARE_LAYER) setLayerType(View.LAYER_TYPE_HARDWARE, null)
         val main = Handler(Looper.getMainLooper())
-        if (way != Way.YOUTUBE_ALONE) addJavascriptInterface(object {
+        addJavascriptInterface(object {
             @JavascriptInterface
             fun post(message: String) {
                 main.post { tell(way, message.substringAfter(':').take(80)) }
@@ -185,18 +251,16 @@ class TrailerTestActivity : ComponentActivity() {
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = when (request.url.toString()) {
                 PAGE -> WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(testPage(context.assets.open("trailer_player.html").use { it.readBytes() }.decodeToString(), way).toByteArray()))
-                FIRST_VIDEO -> WebResourceResponse("video/mp4", null, context.assets.open("first_video.mp4"))
                 else -> null
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.isForMainFrame
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (way == Way.YOUTUBE_ALONE) tell(way, "its page is there") else view.evaluateJavascript("arcPlay(1, ['$VIDEO'], 60, false)", null)
+                view.evaluateJavascript("arcPlay(1, ['$VIDEO'], 60, false)", null)
             }
         }
-        // YouTube only plays for a page that says which site it is
-        if (way == Way.YOUTUBE_ALONE) loadUrl("https://www.youtube.com/embed/$VIDEO?autoplay=1&controls=0&playsinline=1&rel=0", mapOf("Referer" to "https://web.arctv.org/")) else loadUrl(PAGE)
+        loadUrl(PAGE)
     }
 
     private fun device(): String {
@@ -205,10 +269,8 @@ class TrailerTestActivity : ComponentActivity() {
     }
 }
 
+/** As it was in the window that had a picture; the ones in the page are as they are in the app. */
+private fun seeThrough(way: Way) = way != Way.IN_THE_PAGE && way != Way.IN_THE_PAGE_FULL
+
 /** The app's own trailer page, changed where a way needs it. */
-internal fun testPage(page: String, way: Way): String = when (way) {
-    Way.SEE_THROUGH, Way.OWN_WINDOW -> page.replace("background: #000;", "background: transparent;")
-    // Fire TVs were seen to give the first video of a page another layer than those after it
-    Way.SECOND_VIDEO -> page.replace("<div id=\"player\"></div>", "<video src=\"$FIRST_VIDEO\" autoplay muted loop playsinline style=\"position:absolute;left:0;top:0;width:32px;height:18px\"></video>\n<div id=\"player\"></div>")
-    else -> page
-}
+internal fun testPage(page: String, way: Way): String = if (seeThrough(way)) page.replace("background: #000;", "background: transparent;") else page

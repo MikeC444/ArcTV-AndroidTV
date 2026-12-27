@@ -6722,9 +6722,9 @@ The same for a trailer that comes along, also with a slow page, another film's p
 **Changes:**
 - `trailersMayStayGrey` (the maker is Amazon): "Autoplay trailers" is off there until someone turns it on. A choice already made is kept. Everywhere else it stays on.
 - Settings, Home Rows says so under the switch on those devices.
-- Test versions only (`app/src/debug`, in no release): `TrailerTestActivity` plays one trailer in nine ways (as now, bare, cropped, rounded, see-through, in a window of its own, after another video, as a hardware layer, YouTube's page alone), to see on a real Fire TV which of them have a picture. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right.
+- Test versions only (`app/src/debug`, in no release): `TrailerTestActivity` plays one trailer in several ways, to see on a real Fire TV which of them have a picture. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right. The first round, on the owner's Firestick: inside the page (bare, cropped, rounded, see-through, as a hardware layer, after another video) none had a picture; in a window of its own, there as large as the screen, it had. The second round tries what the app would need of such a window: its size, unseen until it plays, writing on top, moving, round corners.
 
-**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite. The test page: its keys, that only the ways that need it change the trailer page, both changed pages in desktop Chromium, and that the release manifest has none of it.
+**Tests performed:** a test in `LayoutSettingsTest` with the maker set to Amazon (off at first, can be turned on and off, on for other makers), and the whole unit test suite. The test page: its keys, where its windows are and how large, the see-through trailer page in desktop Chromium, and that the release manifest has none of it.
 
 **Issues discovered:** the app can't tell that the picture is missing: YouTube's page is closed to it. The checks before 0.8.0 were on Google's web view only.
 

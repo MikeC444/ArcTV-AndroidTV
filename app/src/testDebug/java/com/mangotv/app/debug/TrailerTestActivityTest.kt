@@ -1,16 +1,20 @@
 package com.mangotv.app.debug
 
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowWindowManagerImpl
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-xhdpi", sdk = [28, 34])
@@ -22,21 +26,30 @@ class TrailerTestActivityTest {
         rule.waitForIdle()
     }
 
+    private fun windows() = (Shadow.extract<Any>(rule.activity.windowManager) as ShadowWindowManagerImpl).views.filter { it !== rule.activity.window.decorView }.map { it.layoutParams as WindowManager.LayoutParams }
+
     @Test
-    fun `right and left go through every way and around`() {
+    fun `right and left go through every way and around, and each window is where it should be`() {
+        val screen = rule.activity.window.decorView
         for (way in Way.entries) {
             rule.onNodeWithText(way.label).assertExists()
+            val shown = windows()
+            assertEquals(way.name, when (way) { Way.IN_THE_PAGE, Way.IN_THE_PAGE_FULL -> 0; Way.UNDER_A_PICTURE, Way.WRITING_ON_TOP -> 2; else -> 1 }, shown.size)
+            for (it in shown) if (way == Way.FULL_WINDOW) assertEquals(listOf(screen.width, screen.height), listOf(it.width, it.height)) else {
+                assertEquals("${way.name} is as large as the frame", listOf(1120, 630), listOf(it.width, it.height))
+                assertTrue("${way.name} is under the writing, not over it", it.y > 180)
+            }
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
         }
-        rule.onNodeWithText(Way.AS_IN_THE_APP.label).assertExists()
+        rule.onNodeWithText(Way.entries.first().label).assertExists()
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        rule.onNodeWithText(Way.YOUTUBE_ALONE.label).assertExists()
+        rule.onNodeWithText(Way.entries.last().label).assertExists()
     }
 
     @Test
-    fun `the page is changed where a way needs it, and only there`() {
+    fun `the page is see-through in a window, and the app's own in the page`() {
         val page = File("src/main/assets/trailer_player.html").readText()
-        val changed = setOf(Way.SEE_THROUGH, Way.OWN_WINDOW, Way.SECOND_VIDEO)
-        for (way in Way.entries) if (way in changed) assertNotEquals(way.name, page, testPage(page, way)) else assertEquals(way.name, page, testPage(page, way))
+        assertNotEquals(page, testPage(page, Way.WINDOW))
+        assertEquals(page, testPage(page, Way.IN_THE_PAGE))
     }
 }
