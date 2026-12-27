@@ -128,6 +128,7 @@ import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -668,31 +669,47 @@ internal class TrailerWindow(
 /** The cover is there that long before the trailer's window is, and that long after, so that neither is ever seen without the other. */
 private const val COVER_LEAD_MS = 120L
 
+/** What has not moved for this long is at rest. */
+private const val STILL_MS = 200L
+
 /** Exactly on what it is in. */
 private object OnTop : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset = anchorBounds.topLeft
 }
 
-/** Keeps the trailer's window where the picture is, and shows it when the trailer [plays]. */
+/**
+ * Puts the trailer's window where the picture is, and shows it when the trailer [plays]. It does not move with the page: a window that is moved on every frame made a Firestick
+ * stutter while it scrolled. The page's own picture is there from the first movement until all is at rest again.
+ */
 @Composable
 private fun BoxScope.WindowedTrailer(player: TrailerPlayer, box: TrailerBox?, plays: Boolean, size: DpSize, look: TrailerWindow) {
     val density = LocalDensity.current
     var whole by remember { mutableStateOf(IntSize.Zero) }
     var spot by remember { mutableStateOf<TrailerSpot?>(null) }
+    var placed by remember { mutableStateOf<TrailerSpot?>(null) }
     Box(Modifier.matchParentSize().onSizeChanged { whole = it }.padding(look.edge).onGloballyPositioned { at ->
         with(density) {
             val seen = at.boundsInWindow().roundToIntRect()
             val middle = at.positionInWindow() + Offset(at.size.width / 2f, at.size.height / 2f)
             val trailer = IntRect((middle - Offset(size.width.toPx() / 2, size.height.toPx() / 2)).round(), IntSize(size.width.roundToPx(), size.height.roundToPx()))
             val now = TrailerSpot(seen.copy(top = maxOf(seen.top, look.below.roundToPx())), trailer, look.corner.toPx())
+            if (now == spot) return@onGloballyPositioned
             spot = now
-            // at once, not with the next frame: it goes with the page as that is scrolled
-            if (box != null) player.place(box, now)
+            if (placed == null) return@onGloballyPositioned
+            placed = null
+            // at once, not with the next frame
+            if (box != null) player.show(box, false)
         }
     })
-    LaunchedEffect(box) { spot?.let { if (box != null) player.place(box, it) } }
+    LaunchedEffect(box) {
+        snapshotFlow { spot }.filterNotNull().collectLatest {
+            delay(STILL_MS)
+            if (box != null) player.place(box, it)
+            placed = it
+        }
+    }
     // The menu of a poster is drawn by the page, so the trailer would lie on it
-    val shown = plays && LocalCardActionsMenu.current.target == null
+    val shown = plays && placed != null && LocalCardActionsMenu.current.target == null
     val cover = remember { Animatable(1f) }
     LaunchedEffect(box, shown) {
         if (box == null) return@LaunchedEffect

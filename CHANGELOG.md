@@ -6715,13 +6715,13 @@ The same for a trailer that comes along, also with a slow page, another film's p
 
 ## Post-Milestone-211 -- TV: on Amazon's devices trailers play in a window of their own
 
-**Status:** On a branch, not released. (main still has the first answer to this: trailers off on Amazon's devices until turned on. This takes its place.) The kinds of window it uses were each seen to work on the owner's Firestick; the app with them not yet.
+**Status:** On a branch, not released. (main still has the first answer to this: trailers off on Amazon's devices until turned on. This takes its place.) It plays on the owner's Firestick.
 
 **Context:** After 0.8.0 the owner's Firestick showed a grey box where trailers should play, with their sound. Others report the same of apps that use Amazon's web view since about 11 October 2026 (community.amazondeveloper.com/t/29748); there is no answer from Amazon. A test page with the same trailer shown in 19 ways, on that Firestick, showed what matters: inside the app's page it never had a picture (bare, cropped, rounded, see-through, as a hardware layer, after another video, as large as the screen), and in a window of its own always (any size, cropped, rounded, see-through until it plays, with other windows on it, moving).
 
 **Changes:**
 - `trailersNeedWindow` (the maker is Amazon): `TrailerPlayer` puts its web view in a `TrailerPane`, a panel window that never takes the remote's focus, instead of in the page's `TrailerBox`. Everywhere else nothing has changed.
-- The window is where the picture is: inside the white line of a poster on Home, with the same round corners, moving with the page, cut off under the top bar. It is see-through until the trailer plays, and at once when the page is left, another poster is chosen, a poster's menu opens, or the trailer ends or is put aside.
+- The window is where the picture is: inside the white line of a poster on Home, with the same round corners, cut off under the top bar. It does not move with the page: moved on every frame it made the owner's Firestick stutter while a film's page scrolled. It is gone at the first movement (the page's own picture is under it), and put at its new place once all has been at rest for 0.2 s. It is see-through until the trailer plays, and at once when the page is left, another poster is chosen, a poster's menu opens, or the trailer ends or is put aside.
 - The page can't draw on it, so the film's picture that fades away, and on Home the logo, labels, tick and progress bar, are in one more window above it (`WindowedTrailer`, a `Popup`).
 - A trailer that comes along from Home to the film's page stays in its window, unseen.
 - Test versions only (`app/src/debug`, in no release): `TrailerTestActivity`, the second page of the two used for this. `adb shell am start -n com.mangotv.app/.debug.TrailerTestActivity`, then Left / Right.

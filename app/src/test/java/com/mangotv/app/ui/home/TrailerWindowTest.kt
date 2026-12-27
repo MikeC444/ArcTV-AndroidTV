@@ -224,23 +224,26 @@ class TrailerWindowTest : RemotePage() {
         picture("film")
         remote(Key.DirectionRight)
         assertTrue("the first line under it leaves it where it is", seen() && pane()!!.at().let(::rect) == rest)
-        // on the way it goes with the page, cut off at the bar
-        rule.onAllNodes(isRoot()).onFirst().performKeyInput { pressKey(Key.DirectionDown) }
-        var moved = 0
-        repeat(40) {
+        // the first line is at rest: the next one moves the page, and a window that is moved with it would make that stutter
+        var changes = 0
+        var before = seen() to pane()!!.at().let(::rect)
+        fun watch(frames: Int) = repeat(frames) {
             settle(16)
-            if (seen()) {
-                val at = pane()!!.at().let(::rect)
-                assertTrue("never on the bar: $at", at[1] >= 134)
-                if (at != rest) moved++
-            }
+            val now = seen() to pane()!!.at().let(::rect)
+            if (now != before) changes++
+            before = now
         }
-        assertTrue("it moved with the page", moved > 0)
+        rule.onAllNodes(isRoot()).onFirst().performKeyInput { pressKey(Key.DirectionDown) }
+        watch(60)
+        assertTrue("the page's own picture goes along", !seen() && onTop().isEmpty())
+        assertTrue("nothing but gone, and later put at the new place: $changes", changes <= 2)
         remote(Key.DirectionDown)
         assertTrue("out of sight", !seen() && onTop().isEmpty())
         assertEquals("arcAway()", asked())
         remote(Key.DirectionUp, 2)
         assertEquals("arcBack()", asked())
+        settle(1500)
+        assertEquals("it is put back where it was", rest, pane()!!.at().let(::rect))
         change { onPage = false }
         assertTrue(!seen())
         change { player.release() }
